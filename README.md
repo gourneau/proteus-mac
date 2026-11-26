@@ -8,8 +8,8 @@ back. Aurora Glass shows which mode you are in.
 
 | Press X | Stick | Menu bar (Aurora Glass) |
 |---|---|---|
-| (off) | moves the pointer | your normal look; "MOUSE" for 2.5 s |
-| on | scrolls | "↕ SCROLL" stays up, cyan/blue palette, the light rises and sinks |
+| (off) | moves the pointer | your normal look; "MOUSE" visor for 2.5 s |
+| on | scrolls | "↕ SCROLL" visor stays down, cyan/blue palette, the light rises and sinks |
 
 ```mermaid
 flowchart LR
