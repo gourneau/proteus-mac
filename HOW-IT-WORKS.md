@@ -2,10 +2,16 @@
 
 ## The pieces
 
-```
-Proteus controller ──radio──▶ USB dongle ──USB──▶ macOS ──▶ Karabiner-Elements ──▶ your apps
-                                                                   │
-                                                                   └─▶ helper script ──▶ Aurora Glass (menu bar)
+```mermaid
+flowchart LR
+    C["Proteus controller"] -- "2.4 GHz radio" --> D["USB dongle<br/>HID mode 366c:0006<br/>(keyboard + mouse)"]
+    D -- USB --> M["macOS"]
+    M --> K["Karabiner-Elements<br/>(Proteus only)"]
+    K -- "keys, mouse, scroll" --> A["Your apps"]
+    K -- "on X: run" --> H["proteus-scroll-indicator.py"]
+    H -- "state.json + aurora say" --> G["Aurora Glass<br/>(menu bar)"]
+    CH["Charger cable 366c:0002"] -. "configure only" .-> W["Proteus web app<br/>(Chrome)"]
+    W -. "mapping saved on controller" .-> C
 ```
 
 1. **Controller to dongle.** The controller talks wirelessly to the dongle only.
@@ -55,17 +61,50 @@ Proteus controller ──radio──▶ USB dongle ──USB──▶ macOS ─�
 
 ## One press, start to finish
 
+```mermaid
+sequenceDiagram
+    actor You
+    participant D as Dongle
+    participant K as Karabiner
+    participant H as Helper script
+    participant S as Aurora state.json
+    participant A as Aurora Glass
+    participant App as Your app
+
+    You->>D: press X
+    D->>K: key "x"
+    Note over K: from the Proteus?<br/>swallow it,<br/>proteus_scroll_mode = on
+    K->>H: proteus-scroll-indicator.py on
+    H->>S: proteus_scroll = 1, palette = cyan/blue (under flock)
+    H->>A: aurora say "↕ SCROLL"
+    S-->>A: file changed
+    Note over A: text, colors,<br/>light rises and sinks
+
+    You->>D: move stick
+    D->>K: mouse movement
+    K->>App: scroll wheel events (scroll mode on)
+
+    You->>D: press X again
+    D->>K: key "x"
+    Note over K: proteus_scroll_mode = off
+    K->>H: proteus-scroll-indicator.py off
+    H->>S: proteus_scroll = 0, palette restored
+    H->>A: aurora say "MOUSE"
+    You->>D: move stick
+    D->>K: mouse movement
+    K->>App: pointer movement (passed through)
 ```
-press X
- → dongle sends key "x"
- → Karabiner: it's the Proteus → swallow it, proteus_scroll_mode = on
- → Karabiner runs: proteus-scroll-indicator.py on
-     → state.json: proteus_scroll=1, palette=cyan/blue
-     → aurora say "↕ SCROLL"
- → Aurora: text appears, colors change, light starts bobbing
-move stick
- → dongle sends mouse movement
- → Karabiner: scroll mode on → turn it into scroll wheel events
+
+The X toggle itself is a two-state switch:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Mouse mode<br/>stick moves the pointer<br/>Aurora normal look" as Mouse
+    state "Scroll mode<br/>stick scrolls<br/>↕ SCROLL text, cyan/blue, bobbing light" as Scroll
+    [*] --> Mouse
+    Mouse --> Scroll: press X
+    Scroll --> Mouse: press X
 ```
 
 ## Where things live

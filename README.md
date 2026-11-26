@@ -11,6 +11,14 @@ back. Aurora Glass shows which mode you are in.
 | (off) | moves the pointer | your normal look; "MOUSE" for 2.5 s |
 | on | scrolls | "↕ SCROLL" stays up, cyan/blue palette, the light rises and sinks |
 
+```mermaid
+flowchart LR
+    P["Proteus<br/>(HID mode)"] --> D["Dongle<br/>366c:0006"] --> K{"Karabiner:<br/>scroll mode?"}
+    K -- off --> PT["pointer moves"]
+    K -- on --> SC["scroll wheel"]
+    K -- "X toggles" --> H["helper script"] --> AU["Aurora Glass:<br/>text, color, motion"]
+```
+
 ## Why it is built this way
 
 - **Game (GIP / Xbox) mode does not work on a Mac.** The dongle reports
@@ -70,6 +78,20 @@ defaults -currentHost read -g | grep modifiermapping     # vendor-product of eac
 '/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli' --list-connected-devices
 ```
 
+```mermaid
+flowchart LR
+    subgraph inputs["Input devices"]
+        PR["Proteus dongle 13932/6"]
+        KB["Built-in keyboard"]
+        EX["External keyboards<br/>12625/12320 · 13652/64512 · 1118/1957"]
+        TB["TouchBarUserDevice 1452/34304"]
+    end
+    PR -- modify --> KE["Karabiner rule<br/>(X toggle, scroll)"] --> V["Karabiner virtual<br/>keyboard + mouse"] --> OS["macOS / apps"]
+    KB -- ignore --> MK["macOS Modifier Keys<br/>(System Settings)"] --> OS
+    EX -- ignore --> MK
+    TB -- ignore --> OS
+```
+
 The device entries, and why each one is there:
 
 | Device | vendor / product | Karabiner | Why |
@@ -92,6 +114,15 @@ predated this setup was removed: nothing used it.)
   input: play is only through the dongle.
 - **The dongle follows the controller's mode.** Switch HID ↔ GIP in the app
   with the cable connected, then replug the dongle.
+
+  ```mermaid
+  stateDiagram-v2
+      direction LR
+      state "HID mode (366c 0006)<br/>keyboard + mouse<br/>works on macOS, hidden from Chrome" as HID
+      state "GIP mode (366c 0005)<br/>Xbox One protocol<br/>no macOS driver, app can see the dongle" as GIP
+      HID --> GIP: set GIP in app via charger cable, replug dongle
+      GIP --> HID: set HID in app via charger cable, replug dongle
+  ```
 - **Aurora `bind` accepts only `ScriptParam` names** (`AuroraScript.swift`):
   `buoyancy`, `fade`, `emit`, `rays`, `exposure`, ... but **not** `emitcenter`
   or `emitheight`, although look files and the docs list them. **One bad line
