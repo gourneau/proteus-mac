@@ -1,79 +1,87 @@
 #!/usr/bin/python3 -I
-"""Tint the Aurora Glass menu-bar glow while Proteus scroll mode is on.
+"""Show Proteus scroll mode in Aurora Glass, through the `aurora` CLI.
 
 Usage: proteus-scroll-indicator.py on|off
 
-Called by the Karabiner rule "Proteus: press X to TOGGLE stick between mouse
-and scroll wheel". Writes Aurora's state file under the same flock the
-`aurora` CLI uses. `on` saves any palette you had set and applies
-SCROLL_PALETTE; `off` restores the saved palette, or removes the override so
-the current look's own colors come back.
+Run by the Karabiner rule "Proteus: press X to TOGGLE stick between mouse and
+scroll wheel". Everything goes through `aurora` (~/.local/bin/aurora):
+
+  aurora set proteus_scroll 1|0     a value the look's `bind` lines read
+  aurora palette <colors>           cyan/blue while scrolling
+  aurora say <text> --fade --for N  "↕ SCROLL" / "MOUSE"
+  aurora get                        to save and restore your own palette
+
+The one thing the CLI cannot do is drop the palette override (back to the
+look's own colors), so clear_palette() edits the state file for that, under
+the same flock the CLI uses.
 """
-import fcntl, json, os, sys, tempfile
-
-SCROLL_PALETTE = ["#00e5ff", "#2962ff", "#00e5ff"]  # cyan/blue while scrolling
-
-STATE = os.path.expanduser("~/Library/Application Support/AuroraGlass/state.json")
-SAVED = os.path.expanduser("~/.config/karabiner/.proteus-prev-palette.json")
-MARK = "_proteus_scroll"  # tags the palette as ours, so a stray `off` can't clobber yours
-
-
-def main(mode):
-    with open(STATE + ".lock", "a+") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            with open(STATE) as f:
-                obj = json.load(f)
-        except (OSError, ValueError):
-            obj = {}
-
-        # Channel a look can read in a bind line, e.g.
-        #   bind emitcenter = 0.45 + proteus_scroll * 0.4 * sin(t * 4)
-        # (same as `aurora set proteus_scroll 1|0`)
-        obj["proteus_scroll"] = 1.0 if mode == "on" else 0.0
-
-        if mode == "on":
-            if not obj.get(MARK):
-                prev = obj.get("palette")
-                with open(SAVED, "w") as f:
-                    json.dump(prev, f)
-            obj["palette"] = SCROLL_PALETTE
-            obj[MARK] = True
-        else:
-            if not obj.get(MARK):
-                return write(obj)  # palette not ours (or a look change cleared it): leave it, but save the channel
-            try:
-                with open(SAVED) as f:
-                    prev = json.load(f)
-            except (OSError, ValueError):
-                prev = None
-            if prev:
-                obj["palette"] = prev
-            else:
-                obj.pop("palette", None)
-            obj.pop(MARK, None)
-
-        write(obj)
-
-
-def write(obj):
-    d = os.path.dirname(STATE)
-    fd, tmp = tempfile.mkstemp(dir=d, prefix=".state.", suffix=".json")
-    with os.fdopen(fd, "w") as f:
-        json.dump(obj, f, indent=2, sort_keys=True)
-    os.replace(tmp, STATE)
-
+import fcntl, json, os, subprocess, sys, tempfile
 
 AURORA = os.path.expanduser("~/.local/bin/aurora")
-SAY = {  # text shown in the bar via `aurora say` (after the state lock is released)
+SCROLL_PALETTE = ["#00e5ff", "#2962ff", "#00e5ff"]  # cyan/blue while scrolling
+SAY = {
     "on":  ["↕ SCROLL", "--fade", "--for", "3600"],  # stays up while scroll mode is on
     "off": ["MOUSE", "--fade", "--for", "2.5"],      # replaces it, then fades
 }
+CHANNEL = "proteus_scroll"   # read by the look: bind ... proteus_scroll ...
+MARK = "_proteus_scroll"     # 1 while the palette is ours, so `off` never clobbers yours
+SAVED = os.path.expanduser("~/.config/karabiner/.proteus-prev-palette.json")
+
+
+def aurora(*args):
+    return subprocess.run([AURORA, *args], capture_output=True, text=True, timeout=5)
+
+
+def state():
+    try:
+        return json.loads(aurora("get").stdout)
+    except ValueError:
+        return {}
+
+
+def clear_palette():
+    """`aurora palette` has no 'clear'; remove the key as the app does when a look is chosen."""
+    path = aurora("where").stdout.strip()
+    with open(path + ".lock", "a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with open(path) as f:
+            obj = json.load(f)
+        if obj.pop("palette", None) is None:
+            return
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".state.", suffix=".json")
+        with os.fdopen(fd, "w") as f:
+            json.dump(obj, f, indent=2, sort_keys=True)
+        os.replace(tmp, path)
+
+
+def on():
+    st = state()
+    if not st.get(MARK):                       # first `on`: remember the palette you had
+        with open(SAVED, "w") as f:
+            json.dump(st.get("palette"), f)
+    aurora("palette", *SCROLL_PALETTE)
+    aurora("set", MARK, "1")
+    aurora("set", CHANNEL, "1")
+    aurora("say", *SAY["on"])
+
+
+def off():
+    aurora("set", CHANNEL, "0")
+    if state().get(MARK):                      # the palette is ours: put yours back
+        try:
+            with open(SAVED) as f:
+                prev = json.load(f)
+        except (OSError, ValueError):
+            prev = None
+        if isinstance(prev, list) and len(prev) >= 2:
+            aurora("palette", *prev)
+        else:
+            clear_palette()
+        aurora("set", MARK, "0")
+    aurora("say", *SAY["off"])
+
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in ("on", "off"):
         sys.exit("usage: proteus-scroll-indicator.py on|off")
-    main(sys.argv[1])
-    import subprocess
-    subprocess.run([AURORA, "say", *SAY[sys.argv[1]]], timeout=5,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    on() if sys.argv[1] == "on" else off()

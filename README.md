@@ -59,7 +59,7 @@ controller plugged in by its **charger cable**:
 |---|---|
 | `karabiner/proteus-scroll-toggle.json` | The rule, as a Karabiner complex-modifications asset. X toggles `proteus_scroll_mode`, which turns on `mouse_motion_to_scroll`, and runs the helper. |
 | `karabiner/devices.json` | Profile `devices` entries: **modify** the Proteus (Karabiner leaves pointing devices alone by default) and **ignore** the keyboards listed. |
-| `scripts/proteus-scroll-indicator.py` | `on` / `off`. Sets Aurora's `proteus_scroll` channel and a temporary palette in `~/Library/Application Support/AuroraGlass/state.json`, under the same `flock` the `aurora` CLI uses, then runs `aurora say`. Restores any palette you had set. |
+| `scripts/proteus-scroll-indicator.py` | `on` / `off`. Drives Aurora through its `aurora` CLI: `set proteus_scroll 1/0`, `palette` (cyan/blue, then yours back), `say`. Only clearing the palette override edits `state.json` directly, under the CLI's lock, because the CLI has no command for it. |
 | `aurora/proteus-scroll.aurora` | The `bind` lines that make the light rise and sink while `proteus_scroll` is 1. |
 | `aurora/apply.sh` | Adds those lines to the current look. Aurora keeps looks in its preferences and overwrites edits made while it runs, so this quits it, edits, and reopens it (with a backup). |
 

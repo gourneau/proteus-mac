@@ -9,7 +9,7 @@ flowchart LR
     M --> K["Karabiner-Elements<br/>(Proteus only)"]
     K -- "keys, mouse, scroll" --> A["Your apps"]
     K -- "on X: run" --> H["proteus-scroll-indicator.py"]
-    H -- "state.json + aurora say" --> G["Aurora Glass<br/>(menu bar)"]
+    H -- "aurora set / palette / say" --> AC["aurora CLI"] -- state.json --> G["Aurora Glass<br/>(menu bar)"]
     CH["Charger cable 366c:0002"] -. "configure only" .-> W["Proteus web app<br/>(Chrome)"]
     W -. "mapping saved on controller" .-> C
 ```
@@ -36,15 +36,24 @@ flowchart LR
      (`mouse_motion_to_scroll`). Off: movement passes through as normal.
    - **Each flip** also runs `proteus-scroll-indicator.py on|off`.
 
-5. **The helper script tells Aurora.** Aurora Glass reads a small JSON state
-   file (`~/Library/Application Support/AuroraGlass/state.json`) and redraws
-   when it changes. The script, holding the same file lock the `aurora` command
-   uses, writes:
-   - `proteus_scroll: 1` (or `0`), a value Aurora looks can read.
-   - a cyan/blue `palette` (removed again on off; any palette you had is kept).
+5. **The helper script tells Aurora, through the `aurora` CLI**
+   (`~/.local/bin/aurora`). The CLI writes Aurora's state file
+   (`~/Library/Application Support/AuroraGlass/state.json`), and the app redraws
+   when it changes. On `on`:
 
-   Then it runs `aurora say "↕ SCROLL"` (stays up) or `aurora say "MOUSE"`
-   (2.5 s).
+   | Command | Effect |
+   |---|---|
+   | `aurora get` | read the palette you have now, saved so `off` can restore it |
+   | `aurora palette #00e5ff #2962ff #00e5ff` | cyan/blue colors |
+   | `aurora set proteus_scroll 1` | the value the look's `bind` lines read |
+   | `aurora set _proteus_scroll 1` | marks the palette as the helper's |
+   | `aurora say "↕ SCROLL" --fade --for 3600` | text that stays up |
+
+   `off` sets `proteus_scroll` to 0, puts your palette back (`aurora palette
+   <yours>`), and says "MOUSE" for 2.5 s. If you had no palette of your own, it
+   has to remove the override, and the CLI has no command for that, so the
+   script deletes the `palette` key itself, under the same file lock the CLI
+   uses. That is the only direct edit.
 
 6. **The look moves.** Your Aurora look has three extra lines:
 
@@ -67,7 +76,7 @@ sequenceDiagram
     participant D as Dongle
     participant K as Karabiner
     participant H as Helper script
-    participant S as Aurora state.json
+    participant C as aurora CLI
     participant A as Aurora Glass
     participant App as Your app
 
@@ -75,9 +84,11 @@ sequenceDiagram
     D->>K: key "x"
     Note over K: from the Proteus?<br/>swallow it,<br/>proteus_scroll_mode = on
     K->>H: proteus-scroll-indicator.py on
-    H->>S: proteus_scroll = 1, palette = cyan/blue (under flock)
-    H->>A: aurora say "↕ SCROLL"
-    S-->>A: file changed
+    H->>C: aurora get (save your palette)
+    H->>C: aurora palette cyan/blue
+    H->>C: aurora set proteus_scroll 1
+    H->>C: aurora say "↕ SCROLL"
+    C-->>A: state.json changed
     Note over A: text, colors,<br/>light rises and sinks
 
     You->>D: move stick
@@ -88,8 +99,10 @@ sequenceDiagram
     D->>K: key "x"
     Note over K: proteus_scroll_mode = off
     K->>H: proteus-scroll-indicator.py off
-    H->>S: proteus_scroll = 0, palette restored
-    H->>A: aurora say "MOUSE"
+    H->>C: aurora set proteus_scroll 0
+    H->>C: aurora palette yours (or clear the override)
+    H->>C: aurora say "MOUSE"
+    C-->>A: state.json changed
     You->>D: move stick
     D->>K: mouse movement
     K->>App: pointer movement (passed through)
