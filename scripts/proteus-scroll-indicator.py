@@ -8,7 +8,7 @@ scroll wheel". Everything goes through `aurora` (~/.local/bin/aurora):
 
   aurora set proteus_scroll 1|0     a value the look's `bind` lines read
   aurora palette <colors>           cyan/blue while scrolling
-  aurora say <text> --visor         "↕ SCROLL" / "MOUSE", a quick flash
+  aurora say <text> --visor --for 1 "↕ SCROLL" / "MOUSE", a 1-second flash
   aurora get                        to save and restore your own palette
 
 The one thing the CLI cannot do is drop the palette override (back to the
@@ -20,8 +20,8 @@ import fcntl, json, os, subprocess, sys, tempfile
 AURORA = os.path.expanduser("~/.local/bin/aurora")
 SCROLL_PALETTE = ["#00e5ff", "#2962ff", "#00e5ff"]  # cyan/blue while scrolling
 SAY = {
-    "on":  ["↕ SCROLL", "--visor"],  # quick visor flash (Aurora's default duration)
-    "off": ["MOUSE", "--visor"],
+    "on":  ["↕ SCROLL", "--visor", "--for", "1"],  # 1-second visor flash
+    "off": ["MOUSE", "--visor", "--for", "1"],
 }
 CHANNEL = "proteus_scroll"   # read by the look: bind ... proteus_scroll ...
 MARK = "_proteus_scroll"     # 1 while the palette is ours, so `off` never clobbers yours

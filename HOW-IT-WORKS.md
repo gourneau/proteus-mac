@@ -47,10 +47,10 @@ flowchart LR
    | `aurora palette #00e5ff #2962ff #00e5ff` | cyan/blue colors |
    | `aurora set proteus_scroll 1` | the value the look's `bind` lines read |
    | `aurora set _proteus_scroll 1` | marks the palette as the helper's |
-   | `aurora say "↕ SCROLL" --visor` | a quick visor flash (Aurora's default duration); the colors and motion are what show the mode after that |
+   | `aurora say "↕ SCROLL" --visor --for 1` | a 1-second visor flash; the colors and motion are what show the mode after that |
 
    `off` sets `proteus_scroll` to 0, puts your palette back (`aurora palette
-   <yours>`), and flashes "MOUSE" as a visor. If you had no palette of your own, it
+   <yours>`), and flashes "MOUSE" as a 1-second visor. If you had no palette of your own, it
    has to remove the override, and the CLI has no command for that, so the
    script deletes the `palette` key itself, under the same file lock the CLI
    uses. That is the only direct edit.
