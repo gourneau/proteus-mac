@@ -1,5 +1,4 @@
 {
-  "_comment": "Karabiner profile 'devices' entries. Karabiner modifies ONLY the Proteus dongle (HID mode); every other keyboard is ignored so macOS keeps applying its own Modifier Keys settings. The external keyboard IDs are the ones with remaps on the original Mac: edit them for yours.",
   "devices": [
     {
       "identifiers": {
