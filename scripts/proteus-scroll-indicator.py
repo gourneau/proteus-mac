@@ -1,87 +1,61 @@
 #!/usr/bin/python3 -I
-"""Show Proteus scroll mode in Aurora Glass, through the `aurora` CLI.
+"""Flash the Proteus mode in the menu bar with Aurora Glass.
 
 Usage: proteus-scroll-indicator.py on|off
 
 Run by the Karabiner rule "Proteus: press X to TOGGLE stick between mouse and
-scroll wheel". Everything goes through `aurora` (~/.local/bin/aurora):
+scroll wheel": `on` flashes "↕ SCROLL", `off` flashes "MOUSE", as a 1-second
+`aurora say --visor`.
 
-  aurora set proteus_scroll 1|0     a value the look's `bind` lines read
-  aurora palette <colors>           cyan/blue while scrolling
-  aurora say <text> --visor --for 1 "↕ SCROLL" / "MOUSE", a 1-second flash
-  aurora get                        to save and restore your own palette
-
-The one thing the CLI cannot do is drop the palette override (back to the
-look's own colors), so clear_palette() edits the state file for that, under
-the same flock the CLI uses.
+Karabiner starts a new copy of this script for every press and does not wait
+for it, so quick back-and-forth presses run several copies at once and they
+can finish out of order. To keep the last press the one that shows, each copy
+records when it started, waits DEBOUNCE seconds, and speaks only if no newer
+press arrived in the meantime.
 """
-import fcntl, json, os, subprocess, sys, tempfile
+import time
+STARTED = time.time_ns()  # first thing, so the order matches the order of presses
+
+import fcntl, json, os, subprocess, sys
 
 AURORA = os.path.expanduser("~/.local/bin/aurora")
-SCROLL_PALETTE = ["#00e5ff", "#2962ff", "#00e5ff"]  # cyan/blue while scrolling
 SAY = {
-    "on":  ["↕ SCROLL", "--visor", "--for", "1"],  # 1-second visor flash
+    "on":  ["↕ SCROLL", "--visor", "--for", "1"],
     "off": ["MOUSE", "--visor", "--for", "1"],
 }
-CHANNEL = "proteus_scroll"   # read by the look: bind ... proteus_scroll ...
-MARK = "_proteus_scroll"     # 1 while the palette is ours, so `off` never clobbers yours
-SAVED = os.path.expanduser("~/.config/karabiner/.proteus-prev-palette.json")
+DEBOUNCE = 0.15  # seconds
+LATEST = os.path.expanduser("~/.config/karabiner/.proteus-latest-press.json")
 
 
-def aurora(*args):
-    return subprocess.run([AURORA, *args], capture_output=True, text=True, timeout=5)
-
-
-def state():
-    try:
-        return json.loads(aurora("get").stdout)
-    except ValueError:
-        return {}
-
-
-def clear_palette():
-    """`aurora palette` has no 'clear'; remove the key as the app does when a look is chosen."""
-    path = aurora("where").stdout.strip()
-    with open(path + ".lock", "a+") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        with open(path) as f:
-            obj = json.load(f)
-        if obj.pop("palette", None) is None:
-            return
-        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".state.", suffix=".json")
-        with os.fdopen(fd, "w") as f:
-            json.dump(obj, f, indent=2, sort_keys=True)
-        os.replace(tmp, path)
-
-
-def on():
-    st = state()
-    if not st.get(MARK):                       # first `on`: remember the palette you had
-        with open(SAVED, "w") as f:
-            json.dump(st.get("palette"), f)
-    aurora("palette", *SCROLL_PALETTE)
-    aurora("set", MARK, "1")
-    aurora("set", CHANNEL, "1")
-    aurora("say", *SAY["on"])
-
-
-def off():
-    aurora("set", CHANNEL, "0")
-    if state().get(MARK):                      # the palette is ours: put yours back
+def record_if_newest():
+    """Store this press as the latest one, unless a newer press already has."""
+    with open(LATEST, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
         try:
-            with open(SAVED) as f:
-                prev = json.load(f)
-        except (OSError, ValueError):
-            prev = None
-        if isinstance(prev, list) and len(prev) >= 2:
-            aurora("palette", *prev)
-        else:
-            clear_palette()
-        aurora("set", MARK, "0")
-    aurora("say", *SAY["off"])
+            latest = json.load(f).get("t", 0)
+        except ValueError:
+            latest = 0
+        if STARTED >= latest:
+            f.seek(0)
+            f.truncate()
+            json.dump({"t": STARTED}, f)
+
+
+def still_newest():
+    with open(LATEST) as f:
+        fcntl.flock(f, fcntl.LOCK_SH)
+        try:
+            return json.load(f).get("t") == STARTED
+        except ValueError:
+            return False
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("on", "off"):
+    if len(sys.argv) != 2 or sys.argv[1] not in SAY:
         sys.exit("usage: proteus-scroll-indicator.py on|off")
-    on() if sys.argv[1] == "on" else off()
+    record_if_newest()
+    time.sleep(DEBOUNCE)
+    if still_newest():
+        subprocess.run([AURORA, "say", *SAY[sys.argv[1]]], timeout=5,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

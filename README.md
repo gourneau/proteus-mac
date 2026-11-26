@@ -4,29 +4,30 @@
 
 Use a Byowave Proteus controller on a Mac as a mouse with a **scroll toggle**:
 the stick moves the pointer, and one button switches it into a scroll wheel and
-back. Aurora Glass shows which mode you are in.
+back. Aurora Glass flashes which mode you switched to.
 
 | Press X | Stick | Menu bar (Aurora Glass) |
 |---|---|---|
-| (off) | moves the pointer | your normal look; a 1-second "MOUSE" visor flash |
-| on | scrolls | a 1-second "↕ SCROLL" visor flash, then cyan/blue palette, the light rises and sinks |
+| (off) | moves the pointer | a 1-second "MOUSE" visor flash |
+| on | scrolls | a 1-second "↕ SCROLL" visor flash |
 
 ```mermaid
 flowchart LR
     P["Proteus<br/>(HID mode)"] --> D["Dongle<br/>366c:0006"] --> K{"Karabiner:<br/>scroll mode?"}
     K -- off --> PT["pointer moves"]
     K -- on --> SC["scroll wheel"]
-    K -- "X toggles" --> H["helper script"] --> AU["Aurora Glass:<br/>text, color, motion"]
+    K -- "X toggles" --> H["helper script"] --> AU["aurora say --visor"]
 ```
 
 ## Why it is built this way
 
-- **Game (GIP / Xbox) mode does not work on a Mac.** The dongle reports
-  `366c:0005` and uses the Xbox One protocol, but macOS's `XboxGamepad.dext`
-  only matches Microsoft's own controllers, so nothing on the Mac reads it
-  (SDL 3.4.14 from Homebrew saw 0 joysticks). The `"Steam Controller 2 Proteus
-  Dongle"` entry in `AppleGameControllerPersonality.kext` is Valve's dongle,
-  not Byowave's.
+- **Game (GIP / Xbox) mode does not work on a Mac out of the box.** The dongle
+  reports `366c:0005` and uses the Xbox One protocol, but macOS's
+  `XboxGamepad.dext` only matches Microsoft's own controllers, so nothing on the
+  Mac reads it (SDL 3.4.14 from Homebrew saw 0 joysticks). The `"Steam
+  Controller 2 Proteus Dongle"` entry in `AppleGameControllerPersonality.kext`
+  is Valve's dongle, not Byowave's. See [GIP mode on a Mac](#gip-mode-on-a-mac)
+  for the ways around that.
 - **So the controller runs in HID (keyboard/mouse) mode**, `366c:0006`. In the
   Proteus app a stick can only be *mouse* or *WASD*; there is no scroll option.
 - **Karabiner-Elements adds the scroll** with `mouse_motion_to_scroll`, switched
@@ -37,11 +38,10 @@ flowchart LR
 ## Install
 
 Needs [Karabiner-Elements](https://karabiner-elements.pqrs.org/). Aurora Glass
-is optional.
+is optional (without it the helper does nothing).
 
 ```bash
 ./install.sh            # helper + Karabiner rule + device settings
-./install.sh --aurora   # also adds the rise-and-sink lines to the current Aurora look
 ```
 
 Then, in the Proteus app (<https://proteusapp.byowave.com/proteus>), with the
@@ -59,12 +59,28 @@ controller plugged in by its **charger cable**:
 |---|---|
 | `karabiner/proteus-scroll-toggle.json` | The rule, as a Karabiner complex-modifications asset. X toggles `proteus_scroll_mode`, which turns on `mouse_motion_to_scroll`, and runs the helper. |
 | `karabiner/devices.json` | Profile `devices` entries: **modify** the Proteus (Karabiner leaves pointing devices alone by default) and **ignore** the keyboards listed. |
-| `scripts/proteus-scroll-indicator.py` | `on` / `off`. Drives Aurora through its `aurora` CLI: `set proteus_scroll 1/0`, `palette` (cyan/blue, then yours back), `say`. Only clearing the palette override edits `state.json` directly, under the CLI's lock, because the CLI has no command for it. |
-| `aurora/proteus-scroll.aurora` | The `bind` lines that make the light rise and sink while `proteus_scroll` is 1. |
-| `aurora/apply.sh` | Adds those lines to the current look. Aurora keeps looks in its preferences and overwrites edits made while it runs, so this quits it, edits, and reopens it (with a backup). |
+| `scripts/proteus-scroll-indicator.py` | `on` / `off`: `aurora say "↕ SCROLL"` or `"MOUSE"` `--visor --for 1`. Debounced, so fast toggling shows only the final mode (see below). |
 
-To change the text, its duration or the colors, edit `SAY` and `SCROLL_PALETTE`
-at the top of the helper and run `./install.sh` again.
+To change the text or its duration, edit `SAY` at the top of the helper and run
+`./install.sh` again.
+
+### Fast toggling
+
+Karabiner starts a new copy of the helper for every press and does not wait for
+it, so pressing X quickly runs several copies at once, and they can finish out
+of order: the bar could end on the wrong word. Each copy therefore records when
+it started (`~/.config/karabiner/.proteus-latest-press.json`), waits 0.15 s,
+and speaks only if no newer press arrived. Seven presses 60 ms apart produce one
+message, for the last one.
+
+## Scroll speed
+
+The stick's own curve carries over (a light push scrolls slowly, a full push
+fast), because Karabiner converts the raw movement the dongle sends. macOS
+*pointer* acceleration does not; scroll events get macOS's *scroll*
+acceleration instead (System Settings → Mouse → Scrolling speed). To scale
+scrolling for the Proteus only, change `speed_multiplier` (default `1.0`) in the
+rule; `momentum_scroll_enabled: true` makes it glide after you let go.
 
 ## Keyboards and Karabiner
 
@@ -105,6 +121,17 @@ Anything not listed uses Karabiner's defaults: keyboards are modified, mice and
 game pads are left alone. (An 8BitDo SN30 Pro entry, `11720 / 24833`, that
 predated this setup was removed: nothing used it.)
 
+## GIP mode on a Mac
+
+Research notes (not used by this setup) on making the dongle work in Xbox mode:
+
+| Route | Who sees the controller | Notes |
+|---|---|---|
+| **SDL3 ≥ 3.4.12 built with libusb** | apps built on that SDL | SDL reads GIP pads over USB on macOS, and `0x366c /* ByoWave */` is in its Xbox One vendor list (`src/hidapi/libusb/hid.c`). Homebrew's `sdl3` is not built with libusb. Build recipe: [patodois/gip-pad](https://github.com/patodois/gip-pad). |
+| **Your own app over IOUSBHost** | that app | Nothing claims the GIP interface, so a Swift app can open it, send the GIP power-on packet, and read input reports: real analog sticks and triggers. |
+| **DriverKit driver** | every app and game | [leetrout/macgip](https://github.com/leetrout/macgip) publishes a GIP pad as a HID gamepad (tested with a PowerA pad); add `366c:0005`. Needs a paid Apple developer account; development entitlements run it on your own Mac. |
+| **Hardware adapter** | everything | [HID Remapper](https://www.remapper.org/) works with the Proteus in GIP mode; Brook Wingman XE 2 converts to a PS4/Switch pad (untested with the Proteus on a Mac). |
+
 ## Gotchas found along the way
 
 - **"No compatible devices found" in Chrome** with the dongle in HID mode is
@@ -123,22 +150,9 @@ predated this setup was removed: nothing used it.)
       HID --> GIP: set GIP in app via charger cable, replug dongle
       GIP --> HID: set HID in app via charger cable, replug dongle
   ```
-- **Aurora `bind` accepts only `ScriptParam` names** (`AuroraScript.swift`):
-  `buoyancy`, `fade`, `emit`, `rays`, `exposure`, ... but **not** `emitcenter`
-  or `emitheight`, although look files and the docs list them. **One bad line
-  silently drops the whole look script.** Check lines headlessly first:
-
-  ```bash
-  AURORA_DEBUG=1 AURORA_RENDER=/tmp/f.png AURORA_RENDER_SECONDS=1 \
-  AURORA_PRESET="Northern Lights" AURORA_LOOK=aurora/proteus-scroll.aurora \
-  /Applications/AuroraGlass.app/Contents/MacOS/AuroraGlass 2>&1 | grep -i "look file"
-  ```
-
+- **`aurora say --for` is capped at 600 s** by the CLI.
 - **Do not run the Aurora app binary with other arguments** (for example
   `--version`). It starts a second copy.
-- **The Aurora binds belong to one look.** Choosing another look drops them; run
-  `aurora/apply.sh` again, after changing the base numbers in
-  `proteus-scroll.aurora` to that look's own buoyancy / fade / emit.
 
 ## USB IDs
 
@@ -153,5 +167,4 @@ predated this setup was removed: nothing used it.)
 - Karabiner: restore `~/.config/karabiner/karabiner.json.original-before-proteus`
   (the config before any of this) or a `karabiner.json.bak-*` from `install.sh`, or delete the
   "Proteus: ..." rule and the device entries in Karabiner's settings.
-- Aurora: `defaults import com.gourneau.AuroraGlass <backup.plist>` with Aurora
-  quit, or remove the `bind ... proteus_scroll` lines in Look Editor → Text.
+- The helper only calls `aurora say`; it leaves nothing behind in Aurora.

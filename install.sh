@@ -2,8 +2,6 @@
 # Install the Proteus scroll-toggle setup into Karabiner-Elements.
 #
 #   ./install.sh            install / update (safe to run again)
-#   ./install.sh --aurora   also add the rise-and-sink binds to the current
-#                           Aurora Glass look (quits and reopens Aurora)
 #
 # KARABINER_JSON=/path/karabiner.json overrides the config it edits (for testing).
 set -euo pipefail
@@ -39,7 +37,4 @@ json.dump(cfg, open(path, "w"), indent=4, ensure_ascii=False)
 print(f"karabiner -> {path} (profile '{prof['name']}')")
 EOF
 
-if [ "${1:-}" = "--aurora" ]; then
-  ./aurora/apply.sh
-fi
 echo "done. Map a Proteus button to X in the Proteus app (HID mode); press it to toggle scroll."
