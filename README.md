@@ -70,6 +70,19 @@ defaults -currentHost read -g | grep modifiermapping     # vendor-product of eac
 '/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli' --list-connected-devices
 ```
 
+The device entries, and why each one is there:
+
+| Device | vendor / product | Karabiner | Why |
+|---|---|---|---|
+| Proteus dongle, HID mode | 13932 / 6 | **modify** | The only device this setup changes. Karabiner skips devices that are also a mouse unless told otherwise. |
+| Built-in MacBook keyboard | (none: `{"is_keyboard": true}`) | ignore | Keeps Caps Lock → Control, Control → Command from System Settings. |
+| External keyboards with their own remaps | 12625 / 12320, 13652 / 64512, 1118 / 1957 | ignore | Same, for each keyboard's own Option/Command swaps. |
+| `TouchBarUserDevice` | 1452 / 34304 | ignore | A virtual keyboard macOS creates for the Touch Bar. It is listed even on Macs without one (an M4 MacBook Pro has none), so ignoring it changes nothing. |
+
+Anything not listed uses Karabiner's defaults: keyboards are modified, mice and
+game pads are left alone. (An 8BitDo SN30 Pro entry, `11720 / 24833`, that
+predated this setup was removed: nothing used it.)
+
 ## Gotchas found along the way
 
 - **"No compatible devices found" in Chrome** with the dongle in HID mode is
@@ -106,7 +119,8 @@ defaults -currentHost read -g | grep modifiermapping     # vendor-product of eac
 
 ## Undo
 
-- Karabiner: restore a `~/.config/karabiner/karabiner.json.bak-*`, or delete the
+- Karabiner: restore `~/.config/karabiner/karabiner.json.original-before-proteus`
+  (the config before any of this) or a `karabiner.json.bak-*` from `install.sh`, or delete the
   "Proteus: ..." rule and the device entries in Karabiner's settings.
 - Aurora: `defaults import com.gourneau.AuroraGlass <backup.plist>` with Aurora
   quit, or remove the `bind ... proteus_scroll` lines in Look Editor → Text.
