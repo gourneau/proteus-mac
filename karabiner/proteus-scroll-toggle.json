@@ -37,12 +37,6 @@
               }
             },
             {
-              "set_notification_message": {
-                "id": "proteus_scroll",
-                "text": ""
-              }
-            },
-            {
               "shell_command": "\"$HOME/.config/karabiner/proteus-scroll-indicator.py\" off"
             }
           ],
@@ -73,12 +67,6 @@
               "set_variable": {
                 "name": "proteus_scroll_mode",
                 "value": true
-              }
-            },
-            {
-              "set_notification_message": {
-                "id": "proteus_scroll",
-                "text": ""
               }
             },
             {
