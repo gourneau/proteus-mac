@@ -1,0 +1,112 @@
+# Byowave Proteus on macOS
+
+**New here? Read [HOW-IT-WORKS.md](HOW-IT-WORKS.md) first:** a one-page technical walkthrough.
+
+Use a Byowave Proteus controller on a Mac as a mouse with a **scroll toggle**:
+the stick moves the pointer, and one button switches it into a scroll wheel and
+back. Aurora Glass shows which mode you are in.
+
+| Press X | Stick | Menu bar (Aurora Glass) |
+|---|---|---|
+| (off) | moves the pointer | your normal look; "MOUSE" for 2.5 s |
+| on | scrolls | "↕ SCROLL" stays up, cyan/blue palette, the light rises and sinks |
+
+## Why it is built this way
+
+- **Game (GIP / Xbox) mode does not work on a Mac.** The dongle reports
+  `366c:0005` and uses the Xbox One protocol, but macOS's `XboxGamepad.dext`
+  only matches Microsoft's own controllers, so nothing on the Mac reads it
+  (SDL 3.4.14 from Homebrew saw 0 joysticks). The `"Steam Controller 2 Proteus
+  Dongle"` entry in `AppleGameControllerPersonality.kext` is Valve's dongle,
+  not Byowave's.
+- **So the controller runs in HID (keyboard/mouse) mode**, `366c:0006`. In the
+  Proteus app a stick can only be *mouse* or *WASD*; there is no scroll option.
+- **Karabiner-Elements adds the scroll** with `mouse_motion_to_scroll`, switched
+  on and off by a variable that X toggles. Every manipulator is limited to the
+  Proteus (`device_if` vendor 13932 / product 6), so a real keyboard's X is
+  untouched.
+
+## Install
+
+Needs [Karabiner-Elements](https://karabiner-elements.pqrs.org/). Aurora Glass
+is optional.
+
+```bash
+./install.sh            # helper + Karabiner rule + device settings
+./install.sh --aurora   # also adds the rise-and-sink lines to the current Aurora look
+```
+
+Then, in the Proteus app (<https://proteusapp.byowave.com/proteus>), with the
+controller plugged in by its **charger cable**:
+
+1. Switch to **HID** mode.
+2. In **HID Normal**, set the stick to **mouse** and map the button you want as
+   the toggle to the **X** key.
+
+`install.sh` backs up `karabiner.json` before editing it and can be run again.
+
+## What is in here
+
+| Path | What it is |
+|---|---|
+| `karabiner/proteus-scroll-toggle.json` | The rule, as a Karabiner complex-modifications asset. X toggles `proteus_scroll_mode`, which turns on `mouse_motion_to_scroll`, and runs the helper. |
+| `karabiner/devices.json` | Profile `devices` entries: **modify** the Proteus (Karabiner leaves pointing devices alone by default) and **ignore** the keyboards listed. |
+| `scripts/proteus-scroll-indicator.py` | `on` / `off`. Sets Aurora's `proteus_scroll` channel and a temporary palette in `~/Library/Application Support/AuroraGlass/state.json`, under the same `flock` the `aurora` CLI uses, then runs `aurora say`. Restores any palette you had set. |
+| `aurora/proteus-scroll.aurora` | The `bind` lines that make the light rise and sink while `proteus_scroll` is 1. |
+| `aurora/apply.sh` | Adds those lines to the current look. Aurora keeps looks in its preferences and overwrites edits made while it runs, so this quits it, edits, and reopens it (with a backup). |
+
+To change the text, its duration or the colors, edit `SAY` and `SCROLL_PALETTE`
+at the top of the helper and run `./install.sh` again.
+
+## Keyboards and Karabiner
+
+A keyboard Karabiner grabs no longer gets **System Settings → Keyboard →
+Modifier Keys**. `devices.json` therefore tells Karabiner to **ignore** the
+built-in keyboard (`{"is_keyboard": true}`) and the external keyboards that have
+their own modifier settings, so macOS keeps applying them. To list yours:
+
+```bash
+defaults -currentHost read -g | grep modifiermapping     # vendor-product of each remapped keyboard
+'/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli' --list-connected-devices
+```
+
+## Gotchas found along the way
+
+- **"No compatible devices found" in Chrome** with the dongle in HID mode is
+  expected. Chrome hides keyboard/mouse devices from WebHID. Connect the
+  **controller by its charger cable** (`366c:0002`, "Proteus Controller
+  Charger"); that is what the app configures. The cable does not carry game
+  input: play is only through the dongle.
+- **The dongle follows the controller's mode.** Switch HID ↔ GIP in the app
+  with the cable connected, then replug the dongle.
+- **Aurora `bind` accepts only `ScriptParam` names** (`AuroraScript.swift`):
+  `buoyancy`, `fade`, `emit`, `rays`, `exposure`, ... but **not** `emitcenter`
+  or `emitheight`, although look files and the docs list them. **One bad line
+  silently drops the whole look script.** Check lines headlessly first:
+
+  ```bash
+  AURORA_DEBUG=1 AURORA_RENDER=/tmp/f.png AURORA_RENDER_SECONDS=1 \
+  AURORA_PRESET="Northern Lights" AURORA_LOOK=aurora/proteus-scroll.aurora \
+  /Applications/AuroraGlass.app/Contents/MacOS/AuroraGlass 2>&1 | grep -i "look file"
+  ```
+
+- **Do not run the Aurora app binary with other arguments** (for example
+  `--version`). It starts a second copy.
+- **The Aurora binds belong to one look.** Choosing another look drops them; run
+  `aurora/apply.sh` again, after changing the base numbers in
+  `proteus-scroll.aurora` to that look's own buoyancy / fade / emit.
+
+## USB IDs
+
+| Device | vendor:product |
+|---|---|
+| Dongle, HID (keyboard/mouse) mode | `366c:0006` |
+| Dongle, GIP (Xbox) mode | `366c:0005` (also in Linux `xpad.c` and SDL) |
+| Controller charger cable (configuration) | `366c:0002` |
+
+## Undo
+
+- Karabiner: restore a `~/.config/karabiner/karabiner.json.bak-*`, or delete the
+  "Proteus: ..." rule and the device entries in Karabiner's settings.
+- Aurora: `defaults import com.gourneau.AuroraGlass <backup.plist>` with Aurora
+  quit, or remove the `bind ... proteus_scroll` lines in Look Editor → Text.
