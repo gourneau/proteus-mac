@@ -20,7 +20,7 @@ import fcntl, json, os, subprocess, sys, tempfile
 AURORA = os.path.expanduser("~/.local/bin/aurora")
 SCROLL_PALETTE = ["#00e5ff", "#2962ff", "#00e5ff"]  # cyan/blue while scrolling
 SAY = {
-    "on":  ["↕ SCROLL", "--visor", "--for", "3600"],  # drops down and stays while scroll mode is on
+    "on":  ["↕ SCROLL", "--visor", "--for", "600"],   # drops down; 600 s is the CLI maximum
     "off": ["MOUSE", "--visor", "--for", "2.5"],      # replaces it, then retracts
 }
 CHANNEL = "proteus_scroll"   # read by the look: bind ... proteus_scroll ...

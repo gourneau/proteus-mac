@@ -47,7 +47,7 @@ flowchart LR
    | `aurora palette #00e5ff #2962ff #00e5ff` | cyan/blue colors |
    | `aurora set proteus_scroll 1` | the value the look's `bind` lines read |
    | `aurora set _proteus_scroll 1` | marks the palette as the helper's |
-   | `aurora say "↕ SCROLL" --visor --for 3600` | text that stays up |
+   | `aurora say "↕ SCROLL" --visor --for 600` | a visor that stays down (600 s is the most `aurora say` allows; colors and motion last until you press X) |
 
    `off` sets `proteus_scroll` to 0, puts your palette back (`aurora palette
    <yours>`), and drops "MOUSE" down as a visor for 2.5 s. If you had no palette of your own, it
