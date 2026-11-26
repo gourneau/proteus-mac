@@ -29,7 +29,7 @@ stick to **mouse**, and map the toggle button to **X**.
 
 | File | What it is |
 |---|---|
-| `karabiner/proteus-scroll-toggle.json` | The rule. X flips `proteus_scroll_mode`; while it is on, `mouse_motion_to_scroll` turns movement into scrolling. 150 ms after a press, if no other key came in, it runs `aurora say ... --visor --for 1`, so fast toggling flashes only the final mode. Only the Proteus (vendor 13932, product 6) is affected. |
+| `karabiner/proteus-scroll-toggle.json` | The rule. X flips `proteus_scroll_mode`; while it is on, `mouse_motion_to_scroll` turns movement into scrolling. Each press also runs `aurora say ... --visor --for 1` right away. Only the Proteus (vendor 13932, product 6) is affected. |
 | `karabiner/devices.json` | Karabiner modifies the Proteus and **ignores** the built-in keyboard, three external keyboards and the Touch Bar's virtual keyboard, so macOS keeps applying their Modifier Keys settings (Karabiner overrides those for any keyboard it grabs). Edit the IDs for your keyboards: `defaults -currentHost read -g \| grep modifiermapping`. |
 | `install.sh` | Merges both into the selected Karabiner profile. |
 

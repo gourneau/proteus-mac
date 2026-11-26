@@ -19,10 +19,9 @@ flowchart LR
 3. **X is a toggle.** It's swallowed (nothing types "x") and flips the variable
    `proteus_scroll_mode`. While that's on, `mouse_motion_to_scroll` turns stick
    movement into scroll-wheel events; while it's off, movement passes through.
-4. **The flash is debounced.** Each press schedules
-   `aurora say "↕ SCROLL"` (or `"MOUSE"`) `--visor --for 1` 150 ms later through
-   Karabiner's `to_delayed_action`. Another key press within that time cancels
-   it, so quick toggling flashes only the final mode.
+4. **Each press flashes the new mode** by running
+   `aurora say "↕ SCROLL"` (or `"MOUSE"`) `--visor --for 1`. It takes about
+   10 ms, so even quick toggles arrive in order.
 
 ```mermaid
 sequenceDiagram
@@ -31,11 +30,13 @@ sequenceDiagram
     participant A as Aurora Glass
     participant App as Your app
     You->>K: X (from the Proteus)
-    Note over K: proteus_scroll_mode = on<br/>schedule "↕ SCROLL" in 150 ms
+    Note over K: proteus_scroll_mode = on
     K->>A: aurora say "↕ SCROLL" --visor --for 1
     You->>K: move stick
     K->>App: scroll wheel events
-    You->>K: X, X quickly
-    Note over K: first press's flash canceled by the second
-    K->>A: aurora say "↕ SCROLL" (final mode only)
+    You->>K: X
+    Note over K: proteus_scroll_mode = off
+    K->>A: aurora say MOUSE --visor --for 1
+    You->>K: move stick
+    K->>App: pointer movement
 ```

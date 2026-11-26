@@ -11,11 +11,10 @@
             { "type": "device_if", "identifiers": [{ "vendor_id": 13932, "product_id": 6 }] },
             { "type": "variable_if", "name": "proteus_scroll_mode", "value": true }
           ],
-          "to": [{ "set_variable": { "name": "proteus_scroll_mode", "value": false } }],
-          "to_delayed_action": {
-            "to_if_invoked": [{ "shell_command": "\"$HOME/.local/bin/aurora\" say MOUSE --visor --for 1" }]
-          },
-          "parameters": { "basic.to_delayed_action_delay_milliseconds": 150 }
+          "to": [
+            { "set_variable": { "name": "proteus_scroll_mode", "value": false } },
+            { "shell_command": "\"$HOME/.local/bin/aurora\" say MOUSE --visor --for 1" }
+          ]
         },
         {
           "type": "basic",
@@ -23,11 +22,10 @@
           "conditions": [
             { "type": "device_if", "identifiers": [{ "vendor_id": 13932, "product_id": 6 }] }
           ],
-          "to": [{ "set_variable": { "name": "proteus_scroll_mode", "value": true } }],
-          "to_delayed_action": {
-            "to_if_invoked": [{ "shell_command": "\"$HOME/.local/bin/aurora\" say '↕ SCROLL' --visor --for 1" }]
-          },
-          "parameters": { "basic.to_delayed_action_delay_milliseconds": 150 }
+          "to": [
+            { "set_variable": { "name": "proteus_scroll_mode", "value": true } },
+            { "shell_command": "\"$HOME/.local/bin/aurora\" say '↕ SCROLL' --visor --for 1" }
+          ]
         },
         {
           "type": "mouse_motion_to_scroll",
