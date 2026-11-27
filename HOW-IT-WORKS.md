@@ -16,10 +16,13 @@ flowchart LR
 2. **Karabiner grabs only the Proteus.** It reads the dongle's events, rewrites
    them, and replays them through its own virtual keyboard and mouse. Your other
    keyboards are ignored, so macOS's Modifier Keys settings still apply to them.
-3. **X is a toggle.** It's swallowed (nothing types "x") and flips the variable
+3. **Backspace is a toggle.** It's swallowed (nothing gets deleted) and flips the variable
    `proteus_scroll_mode`. While that's on, `mouse_motion_to_scroll` turns stick
    movement into scroll-wheel events; while it's off, movement passes through.
-4. **Each press flashes the new mode** by running
+4. **Buttons become clicks.** X is left click, Y right click, Space mouse
+   button 5 and Down arrow Enter (Karabiner's `pointing_button`, so holding X
+   drags).
+5. **Each toggle flashes the new mode** by running
    `aurora say "↕ SCROLL"` (or `"MOUSE"`) `--visor --for 1`. It takes about
    10 ms, so even quick toggles arrive in order.
 
@@ -29,12 +32,12 @@ sequenceDiagram
     participant K as Karabiner
     participant A as Aurora Glass
     participant App as Your app
-    You->>K: X (from the Proteus)
+    You->>K: Backspace (from the Proteus)
     Note over K: proteus_scroll_mode = on
     K->>A: aurora say "↕ SCROLL" --visor --for 1
     You->>K: move stick
     K->>App: scroll wheel events
-    You->>K: X
+    You->>K: Backspace
     Note over K: proteus_scroll_mode = off
     K->>A: aurora say MOUSE --visor --for 1
     You->>K: move stick

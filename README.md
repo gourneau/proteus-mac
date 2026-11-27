@@ -1,7 +1,8 @@
 # Byowave Proteus on macOS
 
 Use a Byowave Proteus controller as a mouse with a **scroll toggle**: the stick
-moves the pointer, and X switches it to a scroll wheel and back. Aurora Glass
+moves the pointer, and Backspace (the mode button) switches it to a scroll wheel
+and back. Aurora Glass
 flashes the new mode for a second. How it works: [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
 
 ```mermaid
@@ -9,7 +10,7 @@ flowchart LR
     P["Proteus<br/>(HID mode)"] --> D["Dongle<br/>366c:0006"] --> K{"Karabiner:<br/>scroll mode?"}
     K -- off --> PT["pointer moves"]
     K -- on --> SC["scroll wheel"]
-    K -- "X toggles" --> AU["aurora say --visor"]
+    K -- "Backspace toggles" --> AU["aurora say --visor"]
 ```
 
 ## Install
@@ -23,13 +24,22 @@ is optional.
 
 In the Proteus app (<https://proteusapp.byowave.com/proteus>), with the
 controller connected by its **charger cable**: switch to **HID** mode, set the
-stick to **mouse**, and map the toggle button to **X**.
+stick to **mouse**, and map the buttons
+below.
+
+| Proteus sends | Becomes |
+|---|---|
+| Backspace | toggle pointer / scroll |
+| X | left click (hold to drag) |
+| Y | right click |
+| Space | mouse button 5 (forward) |
+| Down arrow | Enter |
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `karabiner/proteus-scroll-toggle.json` | The rule. X flips `proteus_scroll_mode`; while it is on, `mouse_motion_to_scroll` turns movement into scrolling. Each press also runs `aurora say ... --visor --for 1` right away. Only the Proteus (vendor 13932, product 6) is affected. |
+| `karabiner/proteus-scroll-toggle.json` | Two rules. Backspace flips `proteus_scroll_mode`; while it is on, `mouse_motion_to_scroll` turns movement into scrolling. Each press also runs `aurora say ... --visor --for 1` right away. The second rule turns X, Y, Space and Down into clicks and Enter. Only the Proteus (vendor 13932, product 6) is affected. |
 | `karabiner/devices.json` | Karabiner modifies the Proteus and **ignores** the built-in keyboard, three external keyboards and the Touch Bar's virtual keyboard, so macOS keeps applying their Modifier Keys settings (Karabiner overrides those for any keyboard it grabs). Edit the IDs for your keyboards: `defaults -currentHost read -g \| grep modifiermapping`. |
 | `install.sh` | Merges both into the selected Karabiner profile. |
 

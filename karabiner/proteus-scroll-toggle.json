@@ -2,11 +2,11 @@
   "title": "Byowave Proteus on macOS",
   "rules": [
     {
-      "description": "Proteus: X toggles the stick between pointer and scroll wheel",
+      "description": "Proteus: Backspace toggles the stick between pointer and scroll wheel",
       "manipulators": [
         {
           "type": "basic",
-          "from": { "key_code": "x", "modifiers": { "optional": ["any"] } },
+          "from": { "key_code": "delete_or_backspace", "modifiers": { "optional": ["any"] } },
           "conditions": [
             { "type": "device_if", "identifiers": [{ "vendor_id": 13932, "product_id": 6 }] },
             { "type": "variable_if", "name": "proteus_scroll_mode", "value": true }
@@ -18,7 +18,7 @@
         },
         {
           "type": "basic",
-          "from": { "key_code": "x", "modifiers": { "optional": ["any"] } },
+          "from": { "key_code": "delete_or_backspace", "modifiers": { "optional": ["any"] } },
           "conditions": [
             { "type": "device_if", "identifiers": [{ "vendor_id": 13932, "product_id": 6 }] }
           ],
@@ -35,6 +35,35 @@
             { "type": "variable_if", "name": "proteus_scroll_mode", "value": true }
           ],
           "options": { "momentum_scroll_enabled": false }
+        }
+      ]
+    },
+    {
+      "description": "Proteus: X left click, Y right click, Space mouse button 5, Down arrow Enter",
+      "manipulators": [
+        {
+          "type": "basic",
+          "from": { "key_code": "x", "modifiers": { "optional": ["any"] } },
+          "conditions": [{ "type": "device_if", "identifiers": [{ "vendor_id": 13932, "product_id": 6 }] }],
+          "to": [{ "pointing_button": "button1" }]
+        },
+        {
+          "type": "basic",
+          "from": { "key_code": "y", "modifiers": { "optional": ["any"] } },
+          "conditions": [{ "type": "device_if", "identifiers": [{ "vendor_id": 13932, "product_id": 6 }] }],
+          "to": [{ "pointing_button": "button2" }]
+        },
+        {
+          "type": "basic",
+          "from": { "key_code": "spacebar", "modifiers": { "optional": ["any"] } },
+          "conditions": [{ "type": "device_if", "identifiers": [{ "vendor_id": 13932, "product_id": 6 }] }],
+          "to": [{ "pointing_button": "button5" }]
+        },
+        {
+          "type": "basic",
+          "from": { "key_code": "down_arrow", "modifiers": { "optional": ["any"] } },
+          "conditions": [{ "type": "device_if", "identifiers": [{ "vendor_id": 13932, "product_id": 6 }] }],
+          "to": [{ "key_code": "return_or_enter" }]
         }
       ]
     }
