@@ -1,4 +1,4 @@
-# I turned a Byowave Proteus into a one-handed Mac controller
+# My Byowave Proteus isn't a game controller. It's my one-handed mouse and keyboard
 
 The [Byowave Proteus](https://www.byowave.com/) is not shaped like a normal
 controller, and that's the point. It's modular: you snap its pieces together
@@ -7,9 +7,8 @@ Byowave built it for accessibility, and it works as a game controller too.
 
 But I don't play games with it. I use it as a **very customizable mouse and
 keyboard** that works anywhere, and I wanted to see whether I could run my Mac
-with one hand on it. It took an
-afternoon. Now I can point, click, scroll, talk to my computer and hit Enter
-without touching the keyboard or trackpad.
+with one hand on it. It took an afternoon. Now I can point, click, scroll,
+talk to my computer and hit Enter without touching the keyboard or trackpad.
 
 ## The web app is the best part
 
