@@ -15,9 +15,7 @@ talk to my computer and hit Enter without touching the keyboard or trackpad.
 The Proteus is a set of rounded cubes that lock together:
 
 - **Power cubes** hold the battery and the wireless link to the USB dongle.
-  The kit comes with two, and with a firmware update called **Akimbo** both
-  can connect to one dongle, so you can build a split controller with a piece
-  in each hand.
+  The kit comes with two.
 - **Analog cubes** look the same but have a thumbstick built into one face.
 - **Attachments** press onto any free cube face: ABXY buttons, a d-pad, a big
   single button, bumpers and triggers, a mini stick, and grips. A light magnet
