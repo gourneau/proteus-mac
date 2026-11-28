@@ -52,6 +52,16 @@ can also add a shift layer, record keyboard macros, change the LED color and
 update the firmware there. It's honestly one of the nicest controller setup
 tools I've used.
 
+Byowave keeps making it better with free firmware updates. The latest one
+makes input **up to 7× faster**: in their 4-hour test, average latency dropped
+from 69 ms to 10 ms, and the worst case from 97 ms to 22 ms. You turn it on
+as **High Performance Mode** in the Power Cube settings. It costs about 20% of
+battery life, and Eco Mode switches back. It's in beta for now, through
+Byowave's desktop app for Mac and Windows
+([details](https://byowave.com/blogs/community/proteus-controller-firmware-update-up-to-7x-faster-input-response)).
+For a mouse, that's the difference between a pointer that trails your thumb
+and one that sticks to it.
+
 Its killer feature is **HID mode**. Flip it on and the controller shows up as
 a plain **keyboard and mouse**: the stick moves the pointer and every button
 sends whatever key you picked. Because the mapping is saved on the controller
