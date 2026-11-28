@@ -3,7 +3,7 @@
 Use a Byowave Proteus controller as a mouse with a **scroll toggle**: the stick
 moves the pointer, and Backspace (the mode button) switches it to a scroll wheel
 and back. Aurora Glass
-flashes the new mode for a second. How it works: [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
+flashes the new mode for a second. How it works: [HOW-IT-WORKS.md](HOW-IT-WORKS.md). The story: [POST.md](POST.md).
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,7 @@ below.
 | Backspace | toggle pointer / scroll |
 | X | left click (hold to drag) |
 | Y | right click |
-| Space | mouse button 5 (forward) |
+| Space | mouse button 5 (starts my speech-to-text app) |
 | Down arrow | Enter |
 
 ## Files

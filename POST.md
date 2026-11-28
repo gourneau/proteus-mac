@@ -1,0 +1,75 @@
+# I turned a Byowave Proteus into a one-handed Mac controller
+
+The [Byowave Proteus](https://www.byowave.com/) is not shaped like a normal
+controller, and that's the point. It's modular: you snap its pieces together
+into whatever shape fits your hand, and you remap every input in a web app.
+Byowave built it for accessibility, but it turns out to be a great everyday
+input device too.
+
+I wanted to see whether I could run my Mac with one hand on it. It took an
+afternoon. Now I can point, click, scroll, talk to my computer and hit Enter
+without touching the keyboard or trackpad.
+
+## What one hand can do now
+
+| Button | What it does |
+|---|---|
+| Stick | move the pointer, or scroll (see the mode button) |
+| Mode button | switch the stick between pointer and scroll |
+| X | left click (hold to drag) |
+| Y | right click |
+| Space | start speech-to-text (sent as mouse button 5) |
+| Down | Enter |
+
+A normal loop: point at a text box, click, press the speech button, say what
+I want, press Down to send it. Then flip to scroll mode and read the reply.
+That's a whole conversation with one hand and my voice.
+
+The speech button is just mouse button 5, which my dictation app listens for.
+Any app that can be started by a mouse button works the same way.
+
+## How it works
+
+No custom driver and nothing exotic, just three pieces that each do one thing.
+
+1. **The Proteus does the mapping.** In its web app
+   ([proteusapp.byowave.com](https://proteusapp.byowave.com/proteus)) I put it
+   in HID mode, which makes the USB dongle look like a keyboard and mouse. The
+   stick becomes mouse movement and the buttons become keys. That mapping is
+   saved on the controller itself.
+2. **[Karabiner-Elements](https://karabiner-elements.pqrs.org/) adds the
+   tricks.** One rule, limited to the Proteus only, turns the mode button into
+   a toggle. While it's on, stick movement becomes scrolling. A second rule
+   turns the other keys into real mouse clicks and Enter. My regular
+   keyboards aren't touched.
+3. **A tiny on-screen flash** shows "MOUSE" or "↕ SCROLL" for a second on each
+   toggle, so I always know what the stick will do. I use my own menu-bar app
+   for that, but any notifier works.
+
+The whole setup is one JSON rule file and a short install script:
+**[github.com/gourneau/proteus-mac](https://github.com/gourneau/proteus-mac)**.
+
+## Things I learned the hard way
+
+- **Configure it through the charger cable, not the dongle.** With the dongle
+  in HID mode, Chrome says "No compatible devices found." That's because the
+  browser hides keyboards and mice from websites on purpose. Plug in the
+  controller's cable and the web app finds it right away.
+- **Xbox (game) mode doesn't work on macOS out of the box.** macOS only
+  supports Microsoft's own Xbox controllers in that mode, so HID mode is the
+  way to go on a Mac. (If you want to go deeper, SDL3 built with libusb can
+  read it, and so can a small app of your own.)
+- **Karabiner can override your macOS keyboard settings.** If you remapped
+  Caps Lock or similar in System Settings, tell Karabiner to ignore your normal
+  keyboards and only modify the Proteus. My repo does this.
+
+## Why I like it
+
+A normal mouse makes your hand fit the mouse. The Proteus fits your hand
+instead: you build the shape, you pick what every button does, and the
+controller remembers it. Add a scroll toggle and a speech button, and it
+becomes a one-handed helper for the whole computer, whether your other hand is
+busy, resting, or not an option at all.
+
+If you have one, try it. If you don't but you've ever wanted an input device
+shaped for *you*, it's worth a look.
