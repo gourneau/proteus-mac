@@ -1,34 +1,38 @@
-# My Byowave Proteus isn't a game controller. It's my one-handed mouse and keyboard
+# My Byowave Proteus Builder isn't a game controller. It's my one-handed mouse and keyboard
 
-The [Byowave Proteus](https://www.byowave.com/) is not shaped like a normal
-controller, and that's the point. It's modular: you snap its pieces together
-into whatever shape fits your hand, and you remap every input in a web app.
-Byowave built it for accessibility, and it works as a game controller too.
+The [Byowave Proteus Builder](https://link.amazon/B0fV9rfmP) is a small,
+one-handed controller made of snap-together blocks, and you remap every input
+in a web app. Byowave built it for accessibility, and it works as a game
+controller too.
 
 But I don't play games with it. I use it as a **very customizable mouse and
 keyboard** that works anywhere, and I wanted to see whether I could run my Mac
 with one hand on it. It took an afternoon. Now I can point, click, scroll,
 talk to my computer and hit Enter without touching the keyboard or trackpad.
 
+**[Get the Proteus Builder on Amazon](https://link.amazon/B0fV9rfmP)**
+(mine is the Neonpixels Limited Edition, one of 3,750).
+
 ## Blocks you can rearrange
 
-The Proteus is a set of rounded cubes that lock together:
+The Builder is two rounded cubes plus attachments that snap onto them:
 
-- **Power cubes** hold the battery and the wireless link to the USB dongle.
-  The kit comes with two.
-- **Analog cubes** look the same but have a thumbstick built into one face.
-- **Attachments** press onto any free cube face: ABXY buttons, a d-pad, a big
-  single button, bumpers and triggers, a mini stick, and grips. A light magnet
-  holds each one in place while you line it up, and each face accepts it in
-  16 orientations.
-- **Connectors**, including an angled half cube and the charging piece with
-  the USB-C port.
+- **A power cube** holds the battery and the wireless link to the USB dongle.
+- **An analog cube** looks the same but has a thumbstick built into one face.
+- **Attachments** press onto any free face: ABXY buttons, a d-pad, and the
+  Xbox menu buttons. A light magnet holds each one while you line it up, and
+  you can turn it to 8 different angles.
+- **A left-handed 3D-printed shell** holds it all steady on a desk and
+  supports your wrist. My edition adds five Neonpixel art caps for the open
+  faces.
 
-Cubes join with a sliding lock on one corner, and you can take a build apart
-and snap it into a new shape while it's still on and connected. Use every
-piece for a full two-handed controller, or just a stick and a few buttons for
-one hand. Byowave also publishes 3D-printable files, so people print their own
-shells, mounts and stick caps.
+The cubes join at 16 different angles with a sliding lock on one corner, and
+you can pull pieces off and snap them back in a new spot while it's still on
+and connected. So you can move the stick, the buttons and the d-pad to
+wherever your fingers land. Byowave also publishes 3D-printable files, so
+people print their own shells, mounts and stick caps. If you want more pieces,
+the bigger Proteus Controller Kit has two of each cube plus triggers, bumpers
+and more, enough for a full two-handed controller.
 
 It started with one hand. Co-founder Eibhlin O'Riordan has Ehlers-Danlos
 syndrome, which made standard controllers hard to use one-handed. Brandon
@@ -110,8 +114,8 @@ The whole setup is one JSON rule file and a short install script:
 
 A normal mouse makes your hand fit the mouse. The Proteus fits your hand
 instead: you build the shape, you pick what every button does in a great web
-app, and HID mode lets you take it to any computer. Add a scroll toggle and a speech button, and it
-becomes a one-handed helper for the whole computer, whether your other hand is
+app, and HID mode lets you take it to any computer. Add a scroll toggle and
+a speech button, and it becomes a one-handed helper for the whole computer, whether your other hand is
 busy, resting, or not an option at all.
 
 ## A fitting name
@@ -124,12 +128,18 @@ controller, mouse, keyboard) to fit what you need.
 
 Don't let the word "controller" fool you. If you've ever wanted a mouse and
 keyboard shaped for *you*, that you can carry to any computer, it's worth a
-look.
+look: **[Proteus Builder on Amazon](https://link.amazon/B0fV9rfmP)**.
 
 ## More about the Proteus
 
 - [Byowave](https://byowave.com/): the kits, guides and their story
 - [Jacek Fedoryński's write-up](https://blog.jfedor.org/2026/02/byowave-proteus-controller.html)
   (the author of HID Remapper), a thorough look at the V2 hardware
-- [Can I Play That? accessibility review](https://caniplaythat.com/2026/03/30/byowave-proteus-controller-kit-v2-accessibility-review/)
-  of the Controller Kit V2
+- Can I Play That? accessibility reviews of the
+  [Proteus Builder](https://caniplaythat.com/2026/03/31/byowave-proteus-builder-accessibility-review/)
+  and the [Controller Kit V2](https://caniplaythat.com/2026/03/30/byowave-proteus-controller-kit-v2-accessibility-review/)
+
+---
+
+*Disclosure: the Amazon links are affiliate links. As an Amazon Associate I
+earn from qualifying purchases, at no extra cost to you.*

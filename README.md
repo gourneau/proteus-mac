@@ -5,6 +5,8 @@ moves the pointer, and Backspace (the mode button) switches it to a scroll wheel
 and back. [Aurora Glass](https://auroraglass.app)
 flashes the new mode for a second. How it works: [HOW-IT-WORKS.md](HOW-IT-WORKS.md). The story: [POST.md](POST.md).
 
+I use the [Proteus Builder](https://link.amazon/B0fV9rfmP) (affiliate link).
+
 ```mermaid
 flowchart LR
     P["Proteus<br/>(HID mode)"] --> D["Dongle<br/>366c:0006"] --> K{"Karabiner:<br/>scroll mode?"}
