@@ -10,6 +10,22 @@ I wanted to see whether I could run my Mac with one hand on it. It took an
 afternoon. Now I can point, click, scroll, talk to my computer and hit Enter
 without touching the keyboard or trackpad.
 
+## The web app is the best part
+
+Byowave's controller app runs right in the browser
+([proteusapp.byowave.com](https://proteusapp.byowave.com/proteus)). There's
+nothing to install and no account to fight with. Plug the controller in, open
+the page, and you're remapping buttons and tuning the stick within a minute.
+Firmware updates happen there too. It's honestly one of the nicest controller
+setup tools I've used.
+
+Its killer feature is **HID mode**. Flip it on and the controller shows up as
+a plain **keyboard and mouse**: the stick moves the pointer and every button
+sends whatever key you picked. Because the mapping is saved on the controller
+itself, it just works anywhere a keyboard and mouse work. That means Mac,
+Windows, Linux, a tablet or someone else's computer, with no drivers and no
+software on that machine.
+
 ## What one hand can do now
 
 | Button | What it does |
@@ -32,11 +48,9 @@ Any app that can be started by a mouse button works the same way.
 
 No custom driver and nothing exotic, just three pieces that each do one thing.
 
-1. **The Proteus does the mapping.** In its web app
-   ([proteusapp.byowave.com](https://proteusapp.byowave.com/proteus)) I put it
-   in HID mode, which makes the USB dongle look like a keyboard and mouse. The
-   stick becomes mouse movement and the buttons become keys. That mapping is
-   saved on the controller itself.
+1. **The Proteus does the mapping.** In the web app I put it in HID mode, set
+   the stick to mouse, and picked a key for each button. That alone gives you
+   a working one-handed mouse on any computer.
 2. **[Karabiner-Elements](https://karabiner-elements.pqrs.org/) adds the
    tricks.** One rule, limited to the Proteus only, turns the mode button into
    a toggle. While it's on, stick movement becomes scrolling. A second rule
@@ -66,8 +80,8 @@ The whole setup is one JSON rule file and a short install script:
 ## Why I like it
 
 A normal mouse makes your hand fit the mouse. The Proteus fits your hand
-instead: you build the shape, you pick what every button does, and the
-controller remembers it. Add a scroll toggle and a speech button, and it
+instead: you build the shape, you pick what every button does in a great web
+app, and HID mode lets you take it to any computer. Add a scroll toggle and a speech button, and it
 becomes a one-handed helper for the whole computer, whether your other hand is
 busy, resting, or not an option at all.
 
