@@ -3,10 +3,11 @@
 The [Byowave Proteus](https://www.byowave.com/) is not shaped like a normal
 controller, and that's the point. It's modular: you snap its pieces together
 into whatever shape fits your hand, and you remap every input in a web app.
-Byowave built it for accessibility, but it turns out to be a great everyday
-input device too.
+Byowave built it for accessibility, and it works as a game controller too.
 
-I wanted to see whether I could run my Mac with one hand on it. It took an
+But I don't play games with it. I use it as a **very customizable mouse and
+keyboard** that works anywhere, and I wanted to see whether I could run my Mac
+with one hand on it. It took an
 afternoon. Now I can point, click, scroll, talk to my computer and hit Enter
 without touching the keyboard or trackpad.
 
@@ -69,10 +70,9 @@ The whole setup is one JSON rule file and a short install script:
   in HID mode, Chrome says "No compatible devices found." That's because the
   browser hides keyboards and mice from websites on purpose. Plug in the
   controller's cable and the web app finds it right away.
-- **Xbox (game) mode doesn't work on macOS out of the box.** macOS only
-  supports Microsoft's own Xbox controllers in that mode, so HID mode is the
-  way to go on a Mac. (If you want to go deeper, SDL3 built with libusb can
-  read it, and so can a small app of your own.)
+- **Use HID mode, not game mode, on a Mac.** The Proteus's Xbox-style game
+  mode isn't recognized by macOS (it only supports Microsoft's own Xbox
+  controllers that way). For mouse-and-keyboard use you don't need it anyway.
 - **Karabiner can override your macOS keyboard settings.** If you remapped
   Caps Lock or similar in System Settings, tell Karabiner to ignore your normal
   keyboards and only modify the Proteus. My repo does this.
@@ -85,5 +85,6 @@ app, and HID mode lets you take it to any computer. Add a scroll toggle and a sp
 becomes a one-handed helper for the whole computer, whether your other hand is
 busy, resting, or not an option at all.
 
-If you have one, try it. If you don't but you've ever wanted an input device
-shaped for *you*, it's worth a look.
+Don't let the word "controller" fool you. If you've ever wanted a mouse and
+keyboard shaped for *you*, that you can carry to any computer, it's worth a
+look.
