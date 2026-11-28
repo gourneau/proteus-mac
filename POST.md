@@ -13,8 +13,8 @@ without touching the keyboard or trackpad.
 ## The web app is the best part
 
 Byowave's controller app runs right in the browser
-([proteusapp.byowave.com](https://proteusapp.byowave.com/proteus)). There's
-nothing to install and no account to fight with. Plug the controller in, open
+([proteusapp.byowave.com](https://proteusapp.byowave.com/proteus), in Chrome
+or Edge). There's nothing to install. Plug the controller in, open
 the page, and you're remapping buttons and tuning the stick within a minute.
 Firmware updates happen there too. It's honestly one of the nicest controller
 setup tools I've used.
