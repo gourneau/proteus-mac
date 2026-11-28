@@ -2,7 +2,7 @@
 
 Use a Byowave Proteus controller as a mouse with a **scroll toggle**: the stick
 moves the pointer, and Backspace (the mode button) switches it to a scroll wheel
-and back. Aurora Glass
+and back. [Aurora Glass](https://auroraglass.app)
 flashes the new mode for a second. How it works: [HOW-IT-WORKS.md](HOW-IT-WORKS.md). The story: [POST.md](POST.md).
 
 ```mermaid
@@ -15,7 +15,7 @@ flowchart LR
 
 ## Install
 
-Needs [Karabiner-Elements](https://karabiner-elements.pqrs.org/); Aurora Glass
+Needs [Karabiner-Elements](https://karabiner-elements.pqrs.org/); [Aurora Glass](https://auroraglass.app)
 is optional.
 
 ```bash

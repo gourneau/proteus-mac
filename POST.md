@@ -57,8 +57,9 @@ No custom driver and nothing exotic, just three pieces that each do one thing.
    turns the other keys into real mouse clicks and Enter. My regular
    keyboards aren't touched.
 3. **A tiny on-screen flash** shows "MOUSE" or "↕ SCROLL" for a second on each
-   toggle, so I always know what the stick will do. I use my own menu-bar app
-   for that, but any notifier works.
+   toggle, so I always know what the stick will do. That comes from my own
+   menu-bar app, [Aurora Glass](https://auroraglass.app), which Karabiner
+   calls with one command (`aurora say`). Any notifier would work.
 
 The whole setup is one JSON rule file and a short install script:
 **[github.com/gourneau/proteus-mac](https://github.com/gourneau/proteus-mac)**.
