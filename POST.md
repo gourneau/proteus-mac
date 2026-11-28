@@ -85,6 +85,14 @@ app, and HID mode lets you take it to any computer. Add a scroll toggle and a sp
 becomes a one-handed helper for the whole computer, whether your other hand is
 busy, resting, or not an option at all.
 
+## A fitting name
+
+In Greek myth, Proteus was a sea god who could change his shape at will.
+Because he was a shape-shifter, modern scholars often see him as the physical
+form of the ocean's constantly changing nature. The controller earns the name:
+it changes shape to fit your hand, and it changes what it *is* (game
+controller, mouse, keyboard) to fit what you need.
+
 Don't let the word "controller" fool you. If you've ever wanted a mouse and
 keyboard shaped for *you*, that you can carry to any computer, it's worth a
 look.
