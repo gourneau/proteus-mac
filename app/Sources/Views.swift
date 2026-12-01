@@ -95,6 +95,8 @@ struct OverviewPane: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .glassEffect(.regular, in: .capsule)
+                    SwitchHint(trigger: prefs.trigger, behavior: prefs.behavior)
+                        .padding(.top, 4)
                 }
 
                 HStack(spacing: 32) {
@@ -143,6 +145,26 @@ struct OverviewPane: View {
     }
 }
 
+/// "Press the stick in to switch layers", with the key it sends.
+struct SwitchHint: View {
+    let trigger: Trigger
+    let behavior: ButtonBehavior
+    var body: some View {
+        let verb = behavior == .hold ? "Hold" : "Press"
+        HStack(spacing: 8) {
+            Text(trigger == .stickClick ? "\(verb) the stick in to switch layers"
+                                        : "\(verb) \(trigger.name) on the Proteus to switch layers")
+            Text(trigger == .stickClick ? "E" : trigger.name)
+                .font(.system(.callout, design: .rounded).weight(.semibold))
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .background(.fill.tertiary, in: .rect(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+    }
+}
+
 struct Metric: View {
     let title: String, value: String, unit: String
     var body: some View {
@@ -176,6 +198,15 @@ struct ScrollingPane: View {
                 Toggle("Scroll sideways too", isOn: $prefs.horizontal)
                 Toggle("Lock to one direction at a time", isOn: $prefs.axisLock).disabled(!prefs.horizontal)
                 Toggle("Reverse direction", isOn: $prefs.reverse)
+            }
+            Section {
+                Toggle("Keep the pointer still while scrolling", isOn: $prefs.lockPointer)
+                Toggle("Show a scroll badge next to the pointer", isOn: $prefs.pointerBadge)
+                    .disabled(!prefs.lockPointer)
+            } header: {
+                Text("Pointer")
+            } footer: {
+                Text("In scroll and volume layers the pointer stays where it is, so the page under it doesn't change. Your trackpad still moves it. The badge stands in for a scroll cursor.")
             }
         }
         .formStyle(.grouped)
@@ -234,16 +265,16 @@ struct LayersPane: View {
                     Text("Goes to the next layer").tag(ButtonBehavior.toggle)
                     Text("Holds the next layer").tag(ButtonBehavior.hold)
                 }
-                if prefs.trigger != .backspace {
+                if prefs.trigger != .stickClick {
                     HStack {
                         Spacer()
-                        Button("Use Backspace") { prefs.trigger = .backspace }.buttonStyle(.borderless)
+                        Button("Use the stick click (E)") { prefs.trigger = .stickClick }.buttonStyle(.borderless)
                     }
                 }
             } header: {
                 Text("Mode button")
             } footer: {
-                Text("Click Detect, then press the Proteus button you want, such as pressing the stick in. Only the Proteus's press counts. To jump straight to a layer, remap a button to “Go to layer” in Buttons.")
+                Text("Out of the box, pressing the stick in sends E, so that's the default. To use another button, click Detect and press it. Only the Proteus's press counts. To jump straight to a layer, remap a button to “Go to layer” in Buttons.")
             }
             if prefs.layers.contains(where: { $0.stick == .volume }) {
                 Section {
@@ -337,6 +368,11 @@ struct ButtonsPane: View {
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Block Proteus keys that aren't remapped", isOn: $prefs.blockUnmapped)
+            } footer: {
+                Text("On: the Proteus only does what you set up here and in Layers. Buttons you haven't remapped do nothing, so they can't type stray letters or make apps beep. Off: they send whatever the Proteus app maps them to.")
+            }
             Section {
                 Picker("Applies in", selection: $scope) {
                     Text("Every layer").tag(UUID?.none)
@@ -680,7 +716,7 @@ struct SetupView: View {
                 }
 
                 Step(number: 3, done: live.connected && live.heardInput, title: "Connect the Proteus",
-                     detail: "The Proteus needs to be in HID mode, with the stick set to mouse. You set that in Byowave's configurator, over the charger cable.") {
+                     detail: "The Proteus needs to be in HID mode, with the stick set to mouse. You set that in Byowave's configurator, over the charger cable. Then press the stick in to switch layers.") {
                     VStack(alignment: .leading, spacing: 6) {
                         StatusLine(ok: live.connected, text: live.connected ? "Dongle plugged in" : "Plug the USB dongle into this Mac")
                         StatusLine(ok: live.heardInput, text: live.heardInput ? "Controller on and responding"

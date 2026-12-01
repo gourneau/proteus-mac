@@ -13,6 +13,8 @@ struct Trigger: Codable, Hashable {
     var usage: UInt32
 
     static let backspace = Trigger(page: 0x07, usage: 0x2A)
+    /// What the Proteus sends when you press the stick in, out of the box.
+    static let stickClick = Trigger(page: 0x07, usage: 0x08)   // E
 
     var isMouseButton: Bool { page == 0x09 }
     /// 0 = left, 1 = right, 2 = middle, 3... = extra buttons (CGEvent numbering).
@@ -25,6 +27,7 @@ struct Trigger: Codable, Hashable {
     }
 
     var name: String {
+        if self == .stickClick { return "E (stick click)" }
         if isMouseButton {
             switch usage {
             case 1: return "Left click"

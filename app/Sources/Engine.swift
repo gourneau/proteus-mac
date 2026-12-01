@@ -57,6 +57,10 @@ final class Engine {
         layerIndex = i
         holdTime = 0; remX = 0; remY = 0; remV = 0
         live.set(\.layerIndex, i); live.set(\.action, action); live.set(\.layerName, layer.name)
+        if action != .pointer {
+            anchor = CGEvent(source: nil)?.location ?? .zero; prevAnchor = anchor; anchorSetAt = 0
+        }
+        updateBadge()
         updateTicker()
         onLayerChange?(layer)
     }
@@ -88,6 +92,13 @@ final class Engine {
     private var lastMove = 0.0, lastReport = 0.0, reportInterval = 0.02
     private var holdTime = 0.0, remX = 0.0, remY = 0.0, remV = 0.0, lastTick = 0.0, lastPublish = 0.0
     private var ticker: Timer?
+
+    // Pointer lock: in a scroll or volume layer the pointer stays put. macOS moves the
+    // pointer before any app sees the event, so dropping events isn't enough: we put
+    // it back where it was. Motion while the stick is idle (a trackpad) moves it.
+    private var anchor = CGPoint.zero, prevAnchor = CGPoint.zero, anchorSetAt = 0.0
+    private var lastActivity = -100.0   // last time the Proteus sent anything
+    private let stickActive = 0.3   // s: motion this soon after Proteus motion is the Proteus's
 
     // MARK: Setup
 
@@ -152,7 +163,10 @@ final class Engine {
         let page = IOHIDElementGetUsagePage(element), usage = IOHIDElementGetUsage(element)
         let v = IOHIDValueGetIntegerValue(value)
         let now = CACurrentMediaTime()
-        if v != 0, !live.heardInput { live.set(\.heardInput, true) }   // the controller is on
+        if v != 0 {
+            lastActivity = now
+            if !live.heardInput { live.set(\.heardInput, true) }   // the controller is on
+        }
 
         if page == 0x07 || page == 0x09 {   // a key or a mouse button
             guard Trigger.usable(page: page, usage: usage) else { return }
@@ -165,7 +179,14 @@ final class Engine {
             }
             let delta = Double(v)
             if usage == 0x30 { rawX = delta; lastX = now } else { rawY = delta; lastY = now }
-            if v != 0 { lastMove = now }
+            if v != 0 {
+                lastMove = now
+                if action != .pointer, prefs.lockPointer {
+                    // The system may have just let this motion through as "not the Proteus's".
+                    if now - anchorSetAt < 0.02 { anchor = prevAnchor; updateBadge() }
+                    holdPointer()
+                }
+            }
             if abs(delta) > prefs.stickMax { prefs.stickMax = abs(delta) }   // learn full tilt
         }
     }
@@ -285,6 +306,7 @@ final class Engine {
         let now = CACurrentMediaTime()
         let dt = min(0.05, now - lastTick)
         lastTick = now
+        if action != .pointer, prefs.lockPointer, now - lastMove < stickActive { holdPointer() }
 
         // The stick is "released" once reports stop arriving.
         let stale = max(0.035, reportInterval * 2.5)
@@ -348,6 +370,22 @@ final class Engine {
         live.set(\.stick, CGPoint(x: nx, y: ny)); live.set(\.speed, speed); live.set(\.boost, boost)
     }
 
+    /// Put the pointer back at the anchor if the stick moved it.
+    private func holdPointer() {
+        guard let here = CGEvent(source: nil)?.location,
+              abs(here.x - anchor.x) > 0.5 || abs(here.y - anchor.y) > 0.5 else { return }
+        CGWarpMouseCursorPosition(anchor)
+        CGAssociateMouseAndMouseCursorPosition(1)   // no input pause after the warp
+    }
+
+    private func updateBadge() {
+        if action != .pointer, prefs.pointerBadge {
+            PointerBadge.shared.show(at: anchor, action: action)
+        } else {
+            PointerBadge.shared.hide()
+        }
+    }
+
     private func postScroll() {
         let wx = Int32(remX.rounded(.towardZero)), wy = Int32(remY.rounded(.towardZero))
         guard wx != 0 || wy != 0 else { return }
@@ -397,7 +435,16 @@ final class Engine {
             }
             return nil
         default:   // pointer motion
-            if action != .pointer, now - lastMove < moveWindow { return nil }   // the Proteus's, in a stick layer
+            if action != .pointer {
+                if now - lastMove < stickActive {   // the Proteus's: apps don't see it, pointer stays
+                    if prefs.lockPointer { holdPointer() }
+                    return nil
+                }
+                if prefs.lockPointer {   // a trackpad or mouse: let it move the pointer
+                    prevAnchor = anchor; anchor = event.location; anchorSetAt = now
+                    updateBadge()
+                }
+            }
             if type == .mouseMoved, let b = heldOutputButtons.last {    // a remapped click is held: drag
                 event.type = b == 0 ? .leftMouseDragged : b == 1 ? .rightMouseDragged : .otherMouseDragged
                 event.setIntegerValueField(.mouseEventButtonNumber, value: b)
@@ -409,7 +456,10 @@ final class Engine {
     /// Buttons this app handles when they come from the Proteus.
     private func claims(_ t: Trigger) -> Bool {
         guard devices > 0, manager != nil else { return false }
-        return t == prefs.trigger || prefs.remaps.contains { $0.from == t } || live.learning != nil
+        if t == prefs.trigger || prefs.remaps.contains(where: { $0.from == t }) || live.learning != nil { return true }
+        // "Block unmapped keys": every key the Proteus sends is ours, so nothing beeps.
+        // Only while the Proteus is in use, so typing on the keyboard otherwise isn't delayed.
+        return prefs.blockUnmapped && t.page == 0x07 && CACurrentMediaTime() - lastActivity < 2
     }
 
     private func isProteus(_ t: Trigger, _ type: CGEventType, _ now: Double) -> Bool {

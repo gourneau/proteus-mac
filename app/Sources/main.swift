@@ -77,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
         menu.addItem(.separator())
         for (i, layer) in Prefs.shared.layers.enumerated() {
-            let it = item(menu, layer.name, #selector(chooseLayer(_:)), key: i < 9 ? "\(i + 1)" : "")
+            let it = item(menu, layer.name, #selector(chooseLayer(_:)), key: "")
             it.tag = i
             it.state = i == engine.layerIndex ? .on : .off
             it.image = NSImage(systemSymbolName: layer.stick.symbol, accessibilityDescription: nil)

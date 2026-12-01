@@ -1,129 +1,112 @@
 # Byowave Proteus on macOS
 
-Use a Byowave Proteus controller as a mouse with a **scroll toggle**: the stick
-moves the pointer, and Backspace (the mode button) switches it to a scroll wheel
-and back. [Aurora Glass](https://auroraglass.app)
-flashes the new mode for a second. How it works: [HOW-IT-WORKS.md](HOW-IT-WORKS.md). The story: [POST.md](POST.md).
+Tools for using a Byowave Proteus controller (modular, snap-together blocks) as a one-handed mouse and keyboard on a Mac in HID mode. For the architecture behind both approaches, see [HOW-IT-WORKS.md](HOW-IT-WORKS.md). For the story behind the project, see [POST.md](POST.md).
 
 I use the [Proteus Builder](https://link.amazon/B0fV9rfmP) (affiliate link).
 
-```mermaid
-flowchart LR
-    P["Proteus<br/>(HID mode)"] --> D["Dongle<br/>366c:0006"] --> K{"Karabiner:<br/>scroll mode?"}
-    K -- off --> PT["pointer moves"]
-    K -- on --> SC["scroll wheel"]
-    K -- "Backspace toggles" --> AU["aurora say --visor"]
-```
+Choose **one** of two ways to use it — not both, because Karabiner-Elements takes over the Proteus so the app cannot see it:
 
-## Install
+1. **[Proteus Scroll](#quick-start-proteus-scroll)** (recommended) — a free, open-source macOS menu bar app (macOS 26 Tahoe or later, Apple silicon and Intel, signed and notarized). No driver or system extension required.
+2. **[Karabiner-Elements rule](#alternative-karabiner-elements)** — a configuration rule installed with `./install.sh`.
 
-Needs [Karabiner-Elements](https://karabiner-elements.pqrs.org/); [Aurora Glass](https://auroraglass.app)
-is optional.
-
-```bash
-./install.sh   # merges the rule and device settings into karabiner.json (backed up first)
-```
-
-In the Proteus app (<https://proteusapp.byowave.com/proteus>), with the
-controller connected by its **charger cable**: switch to **HID** mode, set the
-stick to **mouse**, and map the buttons
-below.
-
-| Proteus sends | Becomes |
-|---|---|
-| Backspace | toggle pointer / scroll |
-| X | left click (hold to drag) |
-| Y | right click |
-| Space | mouse button 5 (starts my speech-to-text app) |
-| Down arrow | Enter |
-
-## No Karabiner? Use the Proteus Scroll app
+## Quick start: Proteus Scroll
 
 <img src="docs/proteus-scroll-icon.png" width="96" alt="Proteus Scroll icon" align="right">
 
-On a Mac where you can't install Karabiner (a work Mac that blocks system
-extensions, say), use the free, open-source menu bar app in [`app/`](app/) (macOS 26 Tahoe or later).
-It needs no driver or extension, only two standard permissions, and a setup
-window walks you through them.
+1. **Put the Proteus in HID mode.** Connect the controller to your Mac with its **charger cable**, open the [Proteus web app](https://proteusapp.byowave.com/proteus), switch to **HID** mode, and set the stick to **mouse**. Then unplug the cable and plug in the USB dongle.
+2. **Install the app.** Download **ProteusScroll.zip** from [GitHub Releases](https://github.com/gourneau/proteus-mac/releases/latest), unzip it, and move **Proteus Scroll** to Applications.
+3. **Complete setup.** Open **Proteus Scroll** and follow the Setup window:
+   - Grant **Input Monitoring** and **Accessibility**. If Proteus Scroll is not already listed in either Privacy list, add it with **+** or click **Show in Finder** and drag it in.
+   - Connect the Proteus: plug in the dongle, then turn the controller on until it responds.
+4. **Start scrolling.** Out of the box, pressing the stick in sends **E**, which is the default mode button. Press it to switch between **Pointer** and **Scroll** layers, then push the stick. To pick any other Proteus button, open **Settings** and click **Detect**.
 
-1. Download **ProteusScroll.zip** from
-   [Releases](https://github.com/gourneau/proteus-mac/releases/latest), unzip
-   it and move **Proteus Scroll** to Applications. It's signed and notarized,
-   for Apple silicon and Intel Macs on macOS 26 Tahoe or later.
-2. Open it and follow the setup window: allow **Input Monitoring** and
-   **Accessibility**, then connect the Proteus in HID mode with the stick as
-   mouse.
-3. In Settings → Layers, click Detect and press the button you want for
-   switching layers (Backspace by default). Then press it and push the stick.
+```mermaid
+flowchart LR
+    P["Proteus controller<br/>(HID mode)"] -->|"radio"| D["USB dongle<br/>(366c:0006)"]
+    D -->|"HID reports"| PS["Proteus Scroll"]
+    PS -->|"Pointer layer"| PT["Moves pointer"]
+    PS -->|"Scroll layer"| SC["Analog scrolling"]
+    PS -->|"Volume layer"| VL["System volume"]
+    PS -.->|"layer change"| IND["Menu bar, pop-up,<br/>or Aurora Glass"]
+```
 
-![Proteus Scroll settings](docs/settings-overview.png)
+## What Proteus Scroll does
 
-What it does:
+![Proteus Scroll Overview settings](docs/settings-overview.png)
 
-- **Layers.** The mode button steps through layers (or holds one while
-  pressed). Each layer decides what the stick does: move the pointer, scroll,
-  or change the system volume. Start with Pointer → Scroll and add your own.
-- **Analog scrolling.** The further you push, the faster it scrolls, with a
-  dead zone and response curve you can tune. Hold the stick at full tilt and it
-  keeps speeding up.
-- **Any Proteus button as the mode button,** such as pressing the stick in:
-  click Detect and press it. Only the Proteus's press counts; your keyboard and
-  mouse keep working normally.
-- **Button remaps,** so you don't need Karabiner: turn any Proteus button into
-  a click (mouse buttons 1–32), a key with ⌘⌥⌃⇧, or a jump to a layer. Remaps
-  can apply to every layer or just one. Holding a click drags, and two quick
-  presses double-click.
-- **Shows the layer** in the menu bar (and in the menu, where you can switch),
-  plus [Aurora Glass](https://auroraglass.app) if installed or a Liquid Glass
-  pop-up. Sounds are off by default; pick one per layer.
-- **Settings window** in the macOS 26 style, with a live stick preview.
-- **Works across displays.** Scrolling goes to the window under the pointer,
-  the pop-up appears on the display you're using, and windows move back onto a
-  screen if a display is unplugged.
+- **Layers.** The mode button steps through layers (or holds the next layer while pressed). Each layer defines what the stick does: move the pointer, scroll, or change system volume. Default layers are **Pointer** and **Scroll**, and you can add your own with per-layer button remaps and sounds.
+- **Any Proteus button as the mode button.** Defaults to **E** (pressing the stick in out of the box). Click **Detect** and press any Proteus button to change it. The **Overview** page shows which button currently switches layers.
+- **Analog scrolling.** Pushing further scrolls faster, with a configurable dead zone and response curve. Holding the stick at full tilt ramps up speed further (hold boost).
+- **Pointer lock (on by default).** In scroll and volume layers, the pointer stays put while you push the stick, while a trackpad still moves it normally. Because background apps cannot change the system cursor, you can enable an optional small scroll badge next to the pointer (off by default).
+- **Block unmapped keys (on by default).** Proteus keys that are not remapped are swallowed so they cannot type stray letters or trigger system beeps.
+- **Button remaps.** Remap any Proteus button to a mouse click (buttons 1–32), a key with modifiers, or **go to layer** (switch or hold), either on every layer or on a single layer. Held clicks drag, and quick presses double-click. Only the Proteus's presses change; your regular keyboard and mouse keep working normally.
+- **Layer indicators.** The menu bar icon shows the current stick action (and the menu lets you switch layers directly). Optionally flash layer changes with [Aurora Glass](https://auroraglass.app) or a Liquid Glass pop-up. Sounds are off by default, with a configurable sound per layer.
+- **Multi-display support.** Scrolling goes to the window under the pointer, the pop-up appears on the active display, and app windows move back onto a screen if a display is unplugged.
 
-Use the app *or* the Karabiner rule, not both: Karabiner takes over the
-Proteus, so the app can't see it. Build it yourself with `app/build.sh`
-(`--release` signs and notarizes).
+![Proteus Scroll Layers settings](docs/settings-layers.png)
+
+![Proteus Scroll Button remaps settings](docs/settings-buttons.png)
+
+### Build from source
+
+The Swift source lives in [`app/Sources`](app/).
+
+```bash
+app/build.sh            # ad-hoc local build
+app/build.sh --release  # Developer ID sign and notarize
+```
+
+## Alternative: Karabiner-Elements
+
+If you prefer [Karabiner-Elements](https://karabiner-elements.pqrs.org/), you can use the included rule instead of Proteus Scroll. ([Aurora Glass](https://auroraglass.app) is optional.) Remember to use only one option — Karabiner grabs the Proteus exclusively, preventing Proteus Scroll from seeing it.
+
+### Install
+
+```bash
+./install.sh   # backs up karabiner.json, then merges the rules and device settings
+```
+
+In the [Proteus web app](https://proteusapp.byowave.com/proteus) (connected by the **charger cable**), switch to **HID** mode, set the stick to **mouse**, and map these buttons:
+
+| Proteus sends | Becomes |
+|---|---|
+| Backspace | Toggle pointer / scroll |
+| X | Left click (hold to drag) |
+| Y | Right click |
+| Space | Mouse button 5 (starts my speech-to-text app) |
+| Down arrow | Enter |
+
+### Tuning
+
+In `karabiner/proteus-scroll-toggle.json`, the `mouse_motion_to_scroll` manipulator's `options` block accepts:
+
+- `"speed_multiplier": 2.0` (or `0.5`) — scales scroll speed for the Proteus only.
+- `"momentum_scroll_enabled": true` — adds scroll glide (disabled by default).
+
+The stick's own response curve carries over, while macOS pointer acceleration does not; scrolling uses macOS scroll acceleration instead.
+
+### Undo
+
+Restore `~/.config/karabiner/karabiner.json.original-before-proteus` (your config before installing) or a `karabiner.json.bak-*` backup, or remove the `Proteus: ...` rules and device entries in Karabiner-Elements settings.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `karabiner/proteus-scroll-toggle.json` | Two rules. Backspace flips `proteus_scroll_mode`; while it is on, `mouse_motion_to_scroll` turns movement into scrolling. Each press also runs `aurora say ... --visor --for 1` right away. The second rule turns X, Y, Space and Down into clicks and Enter. Only the Proteus (vendor 13932, product 6) is affected. |
-| `karabiner/devices.json` | Karabiner modifies the Proteus and **ignores** the built-in keyboard, three external keyboards and the Touch Bar's virtual keyboard, so macOS keeps applying their Modifier Keys settings (Karabiner overrides those for any keyboard it grabs). Edit the IDs for your keyboards: `defaults -currentHost read -g \| grep modifiermapping`. |
-| `install.sh` | Merges both into the selected Karabiner profile. |
-| `app/` | The Proteus Scroll menu bar app (Swift): `Sources/Engine.swift` reads the Proteus and scrolls, `Views.swift` is Settings and Setup, `icon.swift` draws the icon, `build.sh` builds it. |
-
-**Tuning:** `"speed_multiplier": 2.0` (or `0.5`) in the scroll manipulator's
-`options` scales scrolling for the Proteus only; `momentum_scroll_enabled: true`
-makes it glide. The stick's own curve carries over, but macOS *pointer*
-acceleration does not; scrolling gets macOS's scroll acceleration instead.
+| `app/` | Proteus Scroll menu bar app (Swift). Sources live in `app/Sources/`; build with `app/build.sh` (or `app/build.sh --release` to sign and notarize). |
+| `karabiner/proteus-scroll-toggle.json` | Two Karabiner rules scoped to the Proteus (vendor `13932`, product `6`). Backspace flips `proteus_scroll_mode`, enabling `mouse_motion_to_scroll` and running `aurora say ... --visor --for 1`. The second rule maps X, Y, Space, and Down arrow to clicks and Enter. |
+| `karabiner/devices.json` | Tells Karabiner to modify the Proteus and **ignore** the built-in keyboard, three external keyboards, and the Touch Bar's virtual keyboard so macOS keeps applying their Modifier Keys settings (Karabiner overrides those for any keyboard it grabs). Find your keyboard IDs with `defaults -currentHost read -g \| grep modifiermapping`. |
+| `install.sh` | Backs up `karabiner.json` and merges the Karabiner rules and device settings into the selected profile. |
 
 ## Notes
 
-- **Configure through the charger cable** (`366c:0002`). With the dongle in HID
-  mode, Chrome shows "No compatible devices found": it hides keyboard/mouse
-  devices from WebHID. The cable doesn't carry game input; play is through the
-  dongle, which follows the controller's mode (replug it after switching).
-- **GIP (Xbox) mode, `366c:0005`, has no macOS driver.** Apple's
-  `XboxGamepad.dext` only matches Microsoft controllers. Ways around it:
-  - SDL3 ≥ 3.4.12 built with libusb lists `0x366c /* ByoWave */` and reads it
-    directly (Homebrew's `sdl3` is not built that way; see
-    [patodois/gip-pad](https://github.com/patodois/gip-pad)).
-  - Your own app can read it with IOUSBHost.
-  - A DriverKit driver, [leetrout/macgip](https://github.com/leetrout/macgip),
-    needs a developer account and `366c:0005` added.
-  - [HID Remapper](https://www.remapper.org/) hardware works with it.
-
-## Undo
-
-Restore `~/.config/karabiner/karabiner.json.original-before-proteus` (the config
-before any of this) or a `karabiner.json.bak-*`, or delete the "Proteus: ..."
-rule and the device entries in Karabiner's settings.
+- **Configure through the charger cable (`366c:0002`).** When the dongle is in HID mode (`366c:0006`), Chrome shows "No compatible devices found" because WebHID hides keyboard and mouse devices. The charger cable does not carry game input; normal use goes through the dongle, which follows the controller's mode (replug the dongle after switching modes).
+- **GIP (Xbox) mode (`366c:0005`) has no macOS driver.** Apple's `XboxGamepad.dext` only matches Microsoft controllers. Workarounds if you need GIP mode:
+  - Build SDL3 3.4.12 or later with `libusb` — it lists `0x366c /* ByoWave */` and reads the controller directly (Homebrew's `sdl3` is not built this way; see [patodois/gip-pad](https://github.com/patodois/gip-pad)).
+  - Read it directly in your own app with `IOUSBHost`.
+  - Use a DriverKit driver such as [leetrout/macgip](https://github.com/leetrout/macgip) (requires an Apple Developer account and adding `366c:0005`).
+  - Put [HID Remapper](https://www.remapper.org/) hardware in front of it.
 
 ## License
 
-[Apache License 2.0](LICENSE). Use it, change it and share it, in free or paid
-projects. The one thing it asks: keep the credit. If you share the app or
-something built from this code, include the [NOTICE](NOTICE) file, which
-credits Joshua Gourneau and links back here.
+[Apache License 2.0](LICENSE). You can use, modify, and share this code in free or paid projects. The one requirement is to keep the credit: if you distribute the app or something built from this code, include the [NOTICE](NOTICE) file, which credits Joshua Gourneau and links back to this repository.

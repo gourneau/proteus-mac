@@ -208,6 +208,50 @@ enum Sounds {
     }
 }
 
+/// A small badge pinned next to the locked pointer in scroll and volume layers,
+/// standing in for a scroll cursor (background apps can't change the real one).
+final class PointerBadge {
+    static let shared = PointerBadge()
+    private var panel: NSPanel?
+    private var shownAction: StickAction?
+
+    /// `point` is in global display coordinates (top-left origin), like CGEvent locations.
+    func show(at point: CGPoint, action: StickAction) {
+        let size = NSSize(width: 26, height: 26)
+        let panel = self.panel ?? {
+            let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: true)
+            p.level = .screenSaver
+            p.isOpaque = false
+            p.backgroundColor = .clear
+            p.hasShadow = false
+            p.ignoresMouseEvents = true
+            p.hidesOnDeactivate = false
+            p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+            return p
+        }()
+        self.panel = panel
+        if shownAction != action {
+            shownAction = action
+            let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: size))
+            glass.cornerRadius = size.height / 2
+            let icon = NSImageView(image: NSImage(systemSymbolName: action == .volume ? "speaker.wave.2.fill" : "arrow.up.and.down",
+                                                  accessibilityDescription: nil)!)
+            icon.symbolConfiguration = .init(pointSize: 12, weight: .bold)
+            icon.contentTintColor = .labelColor
+            icon.frame = glass.bounds
+            glass.contentView = icon
+            panel.contentView = glass
+        }
+        // Below and to the right of the pointer's tip, flipped into AppKit coordinates.
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        panel.setFrameOrigin(NSPoint(x: point.x + 14, y: primaryHeight - point.y - size.height - 14))
+        panel.orderFrontRegardless()
+    }
+
+    func hide() { panel?.orderOut(nil) }
+}
+
 enum Feedback {
     static func layerChanged(_ layer: Layer) {
         let prefs = Prefs.shared
