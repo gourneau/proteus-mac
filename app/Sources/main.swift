@@ -27,6 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             .sink { [weak self] in DispatchQueue.main.async { self?.updateIcon() } }
             .store(in: &watchers)
 
+        // 1.2.0 saved a wrong (off-center) window position; forget it.
+        for name in ["ProteusScrollSettings", "ProteusScrollSetup"] {
+            UserDefaults.standard.removeObject(forKey: "NSWindow Frame \(name)")
+        }
+
         engine.refresh()
         updateIcon()
         // Permissions get granted in System Settings while we run, and the dongle
@@ -91,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func showSettings() {
         if settingsWindow == nil {
             let w = window("Proteus Scroll Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
-                           autosave: "ProteusScrollSettings", resizable: true)
+                           resizable: true)
             w.setContentSize(NSSize(width: 820, height: 600))
             w.contentMinSize = NSSize(width: 760, height: 520)
             w.toolbarStyle = .unified
@@ -104,12 +109,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func showSetup() {
         if setupWindow == nil {
             setupWindow = window("Proteus Scroll Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() }),
-                                 autosave: "ProteusScrollSetup", resizable: true)
+                                 resizable: true)
         }
         present(setupWindow!)
     }
 
-    private func window<V: View>(_ title: String, _ view: V, autosave: String, resizable: Bool) -> NSWindow {
+    private func window<V: View>(_ title: String, _ view: V, resizable: Bool) -> NSWindow {
         let host = NSHostingController(rootView: view)
         host.sceneBridgingOptions = [.title, .toolbars]
         let w = NSWindow(contentViewController: host)
@@ -119,14 +124,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         w.titlebarAppearsTransparent = true
         w.isReleasedWhenClosed = false
         w.delegate = self
-        // Open where the user is the first time; after that, wherever they left it.
-        if !w.setFrameUsingName(autosave) { Screens.center(w, on: Screens.underPointer()) }
-        w.setFrameAutosaveName(autosave)
         return w
     }
 
+    /// Opening a window centers it on the display the pointer is on, at its final
+    /// size. If it's already open, it just comes to the front where it is.
     private func present(_ w: NSWindow) {
-        if !w.isVisible { Screens.keepOnScreen(w) }
+        if w.isVisible { Screens.keepOnScreen(w) } else { Screens.center(w, on: Screens.underPointer()) }
         NSApp.activate()
         w.makeKeyAndOrderFront(nil)
     }
