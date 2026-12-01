@@ -34,6 +34,7 @@ final class Engine {
     private var devices = 0 {
         didSet {
             live.set(\.connected, devices > 0)
+            if devices > oldValue { DispatchQueue.main.async { self.updateFreeze() } }   // reconnected mid-layer
             if devices == 0 { live.set(\.heardInput, false) }
         }
     }
@@ -60,11 +61,23 @@ final class Engine {
         if action != .pointer {
             anchor = CGEvent(source: nil)?.location ?? .zero; prevAnchor = anchor; anchorSetAt = 0
         }
+        updateFreeze()
         updateBadge()
         updateTicker()
         onLayerChange?(layer)
     }
-    func nextLayer() { setLayer(layerIndex + 1) }
+    /// The next layer the mode button steps to: the next one in the cycle, skipping
+    /// layers that have their own button. From outside the cycle, back into it.
+    var nextLayerIndex: Int {
+        let layers = prefs.layers
+        guard !layers.isEmpty else { return 0 }
+        for offset in 1...layers.count {
+            let i = (layerIndex + offset) % layers.count
+            if layers[i].inCycle { return i }
+        }
+        return layerIndex
+    }
+    func nextLayer() { setLayer(nextLayerIndex) }
 
     /// Keep the live state right after layers are edited in Settings.
     func layersEdited() {
@@ -98,6 +111,7 @@ final class Engine {
     // it back where it was. Motion while the stick is idle (a trackpad) moves it.
     private var anchor = CGPoint.zero, prevAnchor = CGPoint.zero, anchorSetAt = 0.0
     private var lastActivity = -100.0   // last time the Proteus sent anything
+    private var badgeAt = CGPoint(x: -1, y: -1)
 
     // App switcher and Spaces layers: a firm flick is one step; holding repeats.
     private var stepKey: (horizontal: Bool, dir: Int)?
@@ -318,6 +332,12 @@ final class Engine {
         let dt = min(0.05, now - lastTick)
         lastTick = now
         if action != .pointer, prefs.lockPointer, now - lastMove < stickActive { holdPointer() }
+        // The badge follows wherever the pointer really is.
+        if action != .pointer, prefs.pointerBadge, let here = CGEvent(source: nil)?.location,
+           abs(here.x - badgeAt.x) > 0.5 || abs(here.y - badgeAt.y) > 0.5 {
+            badgeAt = here
+            PointerBadge.shared.show(at: here, action: action)
+        }
         // ⌘Tab: once the stick has rested a moment, let go of ⌘ to pick the app.
         if commandHeld, now - lastStep > 0.45, now - lastMove > 0.15 { releaseCommand() }
 
@@ -439,7 +459,17 @@ final class Engine {
         Keys.modifiers(.maskCommand, down: false)
     }
 
-    /// Put the pointer back at the anchor if the stick moved it.
+    /// Freeze the Proteus's pointer in stick layers (if the lock is on); thaw it otherwise.
+    func updateFreeze() {
+        if action != .pointer, prefs.lockPointer, devices > 0 {
+            live.set(\.pointerFrozen, PointerFreeze.freeze())
+        } else {
+            if PointerFreeze.frozen { PointerFreeze.thaw() }
+            live.set(\.pointerFrozen, false)
+        }
+    }
+
+    /// Put the pointer back at the anchor if the stick moved it (backup for the freeze).
     private func holdPointer() {
         guard let here = CGEvent(source: nil)?.location,
               abs(here.x - anchor.x) > 0.5 || abs(here.y - anchor.y) > 0.5 else { return }
@@ -449,6 +479,7 @@ final class Engine {
 
     private func updateBadge() {
         if action != .pointer, prefs.pointerBadge {
+            badgeAt = anchor
             PointerBadge.shared.show(at: anchor, action: action)
         } else {
             PointerBadge.shared.hide()

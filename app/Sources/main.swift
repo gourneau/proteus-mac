@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             UserDefaults.standard.removeObject(forKey: "NSWindow Frame \(name)")
         }
 
+        PointerFreeze.thaw()   // in case the app stopped mid-scroll last time
         engine.refresh()
         updateIcon()
         // Permissions get granted in System Settings while we run, and the dongle
@@ -61,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     func applicationWillTerminate(_ note: Notification) {
         engine.releaseCommand()   // never leave ⌘ held down
+        PointerFreeze.thaw()      // and never leave the Proteus's pointer frozen
     }
 
     /// Look for a newer release: when asked, or once a day if allowed.
@@ -144,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if settingsWindow == nil {
             let w = window("Proteus Scroll Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
                            resizable: true)
-            w.setContentSize(NSSize(width: 820, height: 600))
+            w.setContentSize(NSSize(width: 900, height: 640))
             w.contentMinSize = NSSize(width: 760, height: 520)
             w.toolbarStyle = .unified
             settingsWindow = w
@@ -186,12 +188,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     /// size. If it's already open, it just comes to the front where it is.
     private func present(_ w: NSWindow) {
         if w.isVisible { Screens.keepOnScreen(w) } else { Screens.center(w, on: Screens.underPointer()) }
+        // A menu bar app is hidden from ⌘Tab and the Dock. While a window is open, show up
+        // there like a normal app, so you can switch back to it.
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         w.makeKeyAndOrderFront(nil)
     }
 
     func windowWillClose(_ note: Notification) {
-        if (note.object as? NSWindow) === settingsWindow { engine.previewing = false }
+        let closing = note.object as? NSWindow
+        if closing === settingsWindow { engine.previewing = false }
+        // Last window closed: back to living only in the menu bar.
+        let stillOpen = [settingsWindow, setupWindow].contains { $0 != nil && $0 !== closing && $0!.isVisible }
+        if !stillOpen { DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) } }
     }
 
     /// Input Monitoring takes effect only after the app restarts.

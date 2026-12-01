@@ -63,6 +63,8 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle((pane ?? .overview).title)
+            // Pages only scroll up and down, and don't rubber-band when they fit.
+            .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
         }
         .frame(minWidth: 760, minHeight: 560)
     }
@@ -83,7 +85,7 @@ struct OverviewPane: View {
 
     var body: some View {
         let (status, color) = statusText(live)
-        ScrollView {
+        ScrollView(.vertical) {
             VStack(spacing: 28) {
                 VStack(spacing: 12) {
                     Image(nsImage: NSApp.applicationIconImage)
@@ -102,7 +104,7 @@ struct OverviewPane: View {
                 HStack(spacing: 32) {
                     StickPreview(point: live.stick, deadZone: prefs.deadZone,
                                  threshold: prefs.boost ? prefs.boostThreshold : nil,
-                                 active: live.action != .pointer, size: 168)
+                                 active: live.action != .pointer, size: 150)
                     VStack(alignment: .leading, spacing: 16) {
                         if live.action == .appSwitcher || live.action == .spaces {
                             Metric(title: "Stick", value: "Flick", unit: "to step")
@@ -117,15 +119,15 @@ struct OverviewPane: View {
                             .font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .frame(maxWidth: 260, alignment: .leading)
+                    .frame(minWidth: 0, maxWidth: 260, alignment: .leading)
                 }
-                .padding(28)
-                .frame(maxWidth: .infinity)
+                .padding(24)
+                .frame(minWidth: 0, maxWidth: .infinity)
                 .background(.fill.quinary, in: .rect(cornerRadius: 24))
 
                 GlassEffectContainer(spacing: 12) {
                     HStack(spacing: 12) {
-                        let next = prefs.layers.isEmpty ? nil : prefs.layers[(live.layerIndex + 1) % prefs.layers.count]
+                        let next = prefs.layers.isEmpty ? nil : prefs.layers[min(Engine.shared.nextLayerIndex, prefs.layers.count - 1)]
                         Button {
                             Engine.shared.nextLayer()
                         } label: {
@@ -184,6 +186,7 @@ struct Metric: View {
 
 struct ScrollingPane: View {
     @ObservedObject var prefs = Prefs.shared
+    @ObservedObject var live = Live.shared
     var body: some View {
         Form {
             Section {
@@ -209,7 +212,13 @@ struct ScrollingPane: View {
             } header: {
                 Text("Pointer")
             } footer: {
-                Text("In scroll and volume layers the pointer stays where it is, so the page under it doesn't change. Your trackpad still moves it. The badge stands in for a scroll cursor.")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("In scroll and volume layers the pointer stays where it is, so the page under it doesn't change. Your trackpad still moves it. The badge stands in for a scroll cursor.")
+                    if live.action != .pointer, prefs.lockPointer {
+                        Text(live.pointerFrozen ? "Now: the Proteus's pointer is frozen at the source."
+                                                : "Now: using the fallback (the pointer is put back after it moves).")
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -258,7 +267,7 @@ struct LayersPane: View {
             } header: {
                 Text("Layers")
             } footer: {
-                Text("Each layer decides what the stick does, and can have its own button remaps (Settings → Buttons). The mode button steps through them in this order.")
+                Text("Each layer decides what the stick does, and can have its own button remaps (Settings → Buttons). The mode button steps through the layers in its cycle, in this order. Give any layer its own button to jump straight to it: hold it for just a moment, or press to switch.")
             }
             Section {
                 LabeledContent("Button") {
@@ -277,7 +286,7 @@ struct LayersPane: View {
             } header: {
                 Text("Mode button")
             } footer: {
-                Text("Out of the box, pressing the stick in sends E, so that's the default. To use another button, click Detect and press it. Only the Proteus's press counts. To jump straight to a layer, remap a button to “Go to layer” in Buttons.")
+                Text("Out of the box, pressing the stick in sends E, so that's the default. To use another button, click Detect and press it. Only the Proteus's press counts. To jump straight to a layer, give it its own button above.")
             }
             if prefs.layers.contains(where: { $0.stick == .volume }) {
                 Section {
@@ -338,6 +347,14 @@ struct LayerRow: View {
                     .padding(.leading, 34)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            HStack(spacing: 12) {
+                Toggle("In the mode button's cycle", isOn: layer.inCycle)
+                    .toggleStyle(.checkbox)
+                Spacer()
+                LayerButton(layer: prefs.layers[index])
+            }
+            .font(.callout)
+            .padding(.leading, 34)
             }
         }
     }
@@ -346,6 +363,38 @@ struct LayerRow: View {
         let to = index + by
         guard prefs.layers.indices.contains(to) else { return }
         prefs.layers.swapAt(index, to)
+    }
+}
+
+/// A Proteus button that jumps straight to a layer: Detect it, then choose Hold (only
+/// while held) or Press (switch and stay). Stored as an every-layer "go to layer" remap.
+struct LayerButton: View {
+    let layer: Layer
+    @ObservedObject var prefs = Prefs.shared
+
+    private var index: Int? {
+        prefs.remaps.firstIndex { $0.to.kind == .layer && $0.to.layer == layer.id && $0.layer == nil }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Own button").foregroundStyle(.secondary)
+            DetectButton(id: layer.id, current: index.flatMap { prefs.remaps[$0].from }) { trigger in
+                if let i = index { prefs.remaps[i].from = trigger }
+                else { prefs.remaps.append(Remap(from: trigger, to: Output(kind: .layer, layer: layer.id, momentary: true))) }
+            }
+            if let i = index {
+                Picker("", selection: $prefs.remaps[i].to.momentary) {
+                    Text("Hold").tag(true)
+                    Text("Press").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Button { prefs.remaps.remove(at: i) } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.borderless).help("Remove this button")
+            }
+        }
     }
 }
 

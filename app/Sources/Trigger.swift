@@ -189,4 +189,19 @@ struct Layer: Codable, Identifiable, Equatable {
     var name: String
     var stick: StickAction
     var sound = ""      // "" = none
+    var inCycle = true  // the mode button steps through it; otherwise reach it with its own button
+
+    init(name: String, stick: StickAction, sound: String = "", inCycle: Bool = true) {
+        self.name = name; self.stick = stick; self.sound = sound; self.inCycle = inCycle
+    }
+
+    // Tolerant decoding, so layers saved by older versions still load.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "Layer"
+        stick = (try? c.decodeIfPresent(StickAction.self, forKey: .stick)) ?? .pointer
+        sound = (try? c.decodeIfPresent(String.self, forKey: .sound)) ?? ""
+        inCycle = (try? c.decodeIfPresent(Bool.self, forKey: .inCycle)) ?? true
+    }
 }

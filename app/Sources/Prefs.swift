@@ -91,7 +91,9 @@ final class Prefs: ObservableObject {
     @Published var volumeRate: Double { didSet { guard !loading else { return }; d.set(volumeRate, forKey: "volumeRate") } }
     @Published var checkUpdates: Bool { didSet { guard !loading else { return }; d.set(checkUpdates, forKey: "checkUpdates") } }
     @Published var blockUnmapped: Bool { didSet { guard !loading else { return }; d.set(blockUnmapped, forKey: "blockUnmapped") } }
-    @Published var lockPointer: Bool { didSet { guard !loading else { return }; d.set(lockPointer, forKey: "lockPointer") } }
+    @Published var lockPointer: Bool {
+        didSet { guard !loading else { return }; d.set(lockPointer, forKey: "lockPointer"); Engine.shared.updateFreeze() }
+    }
     @Published var pointerBadge: Bool { didSet { guard !loading else { return }; d.set(pointerBadge, forKey: "pointerBadge") } }
     @Published var sound: Bool { didSet { guard !loading else { return }; d.set(sound, forKey: "sound") } }
     @Published var soundVolume: Double { didSet { guard !loading else { return }; d.set(soundVolume, forKey: "soundVolume") } }
@@ -176,7 +178,8 @@ final class Live: ObservableObject {
     @Published var inputMonitoring = false
     @Published var accessibility = false
     @Published var hidOpen = false
-    @Published var heardInput = false       // the controller (not just the dongle) has sent something
+    @Published var heardInput = false
+    @Published var pointerFrozen = false    // the Proteus's pointer is frozen at the source       // the controller (not just the dongle) has sent something
     @Published var karabinerRunning = false
     @Published var tapOn = false
     @Published var update: (version: String, page: URL)? = nil   // a newer release, if any
