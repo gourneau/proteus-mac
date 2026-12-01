@@ -13,7 +13,7 @@ import SwiftUI
 // MARK: Settings
 
 enum Pane: String, CaseIterable, Identifiable {
-    case overview, scrolling, acceleration, modeButton, buttons, indicator, general
+    case overview, scrolling, acceleration, modeButton, buttons, indicator, stats, general
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -23,6 +23,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .modeButton: "Layers"
         case .buttons: "Buttons"
         case .indicator: "Indicator"
+        case .stats: "Stats"
         case .general: "General"
         }
     }
@@ -34,6 +35,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .modeButton: "square.3.layers.3d"
         case .buttons: "hand.tap"
         case .indicator: "bell.badge"
+        case .stats: "chart.bar.xaxis"
         case .general: "gearshape"
         }
     }
@@ -62,6 +64,7 @@ struct SettingsView: View {
                 case .modeButton: LayersPane()
                 case .buttons: ButtonsPane()
                 case .indicator: IndicatorPane()
+                case .stats: StatsPane()
                 case .general: GeneralPane(openSetup: openSetup)
                 }
             }
@@ -787,6 +790,81 @@ struct RemapRow: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+struct StatsPane: View {
+    @ObservedObject var stats = Stats.shared
+    @ObservedObject var prefs = Prefs.shared
+    @State private var allTime = false
+
+    var body: some View {
+        let s = allTime ? stats.total : stats.today
+        let metres = (s["scrollPoints"] ?? 0) * Stats.mmPerPoint / 1000
+        let seconds = s["scrollSeconds"] ?? 0
+        Form {
+            Section {
+                Picker("", selection: $allTime) {
+                    Text("Today").tag(false)
+                    Text("All time").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                StatBlock(symbol: "arrow.up.and.down", title: "Scrolled", value: FunUnits.distance(metres),
+                          detail: FunUnits.distanceComparison(metres) ?? "Nothing yet. Go read something long.")
+                StatBlock(symbol: "clock", title: "Time spent scrolling", value: FunUnits.duration(seconds),
+                          detail: FunUnits.durationComparison(seconds) ?? "")
+                HStack(spacing: 12) {
+                    MiniStat(title: "Layer switches", value: s["layerSwitches"] ?? 0)
+                    MiniStat(title: "Button presses", value: s["buttonPresses"] ?? 0)
+                    MiniStat(title: "App switches", value: s["appSteps"] ?? 0)
+                    MiniStat(title: "Space changes", value: s["spaceSteps"] ?? 0)
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text("Your Proteus")
+            }
+            Section {
+                Toggle("Keep stats", isOn: $prefs.keepStats)
+                HStack {
+                    Text("Stats stay on this Mac. They're never sent anywhere.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Reset Stats", role: .destructive) { stats.reset() }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { stats.flush() }
+    }
+}
+
+struct StatBlock: View {
+    let symbol: String, title: String, value: String, detail: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol).font(.title2).foregroundStyle(.tint).frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.caption).foregroundStyle(.secondary).textCase(.uppercase)
+                Text(value).font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .contentTransition(.numericText())
+                if !detail.isEmpty { Text(detail).foregroundStyle(.secondary) }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+struct MiniStat: View {
+    let title: String, value: Double
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(Int(value).formatted()).font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit()
+            Text(title).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(.fill.quinary, in: .rect(cornerRadius: 10))
     }
 }
 

@@ -56,6 +56,7 @@ final class Engine {
         let i = ((index % count) + count) % count
         guard i != layerIndex else { return }
         layerIndex = i
+        Stats.shared.add(.layerSwitches)
         releaseCommand()
         holdTime = 0; remX = 0; remY = 0; remV = 0
         live.set(\.layerIndex, i); live.set(\.action, action); live.set(\.layerName, layer.name)
@@ -268,6 +269,7 @@ final class Engine {
             out = activeOutputs.removeValue(forKey: trigger)
         }
         guard let out else { return }
+        if down { Stats.shared.add(.buttonPresses) }
         if out.kind == .layer {
             guard let target = prefs.layers.firstIndex(where: { $0.id == out.layer }) else { return }
             if out.momentary {
@@ -404,6 +406,7 @@ final class Engine {
                 speed = rate * 100
                 if abs(ny) >= abs(nx) {
                     let change = (ny < 0 ? 1 : -1) * (prefs.reverse ? -1 : 1) * rate * dt
+                    Stats.shared.add(.volumeSeconds, dt)
                     if let level = SystemVolume.get(), SystemVolume.set(level + Float(change)) {
                         HUD.shared.showLevel(SystemVolume.get() ?? level)
                     } else {
@@ -474,6 +477,7 @@ final class Engine {
     }
 
     private func fireStep(horizontal: Bool, dir: Int) {
+        Stats.shared.add(action == .spaces ? .spaceSteps : .appSteps)
         switch (action, horizontal) {
         case (.appSwitcher, true):
             if !commandHeld { Keys.modifiers(.maskCommand, down: true); commandHeld = true }

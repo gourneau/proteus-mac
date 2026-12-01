@@ -4,10 +4,9 @@ Tools for using a Byowave Proteus controller (modular, snap-together blocks) as 
 
 I use the [Proteus Builder](https://link.amazon/B0fV9rfmP) (affiliate link).
 
-Choose **one** of two ways to use it — not both, because Karabiner-Elements takes over the Proteus so the app cannot see it:
+The main thing here is **[Proteus Mac](#quick-start-proteus-mac)**, a free, open-source macOS menu bar app (macOS 26 Tahoe or later, Apple silicon and Intel, signed and notarized). No driver or system extension required.
 
-1. **[Proteus Mac](#quick-start-proteus-scroll)** (recommended) — a free, open-source macOS menu bar app (macOS 26 Tahoe or later, Apple silicon and Intel, signed and notarized). No driver or system extension required.
-2. **[Karabiner-Elements rule](#alternative-karabiner-elements)** — a configuration rule installed with `./install.sh`.
+This project started as a [Karabiner-Elements rule](#where-it-started-karabiner-elements), which is still here if you already use Karabiner and would rather not run custom software. Use one or the other, not both: Karabiner takes over the Proteus, so the app can't see it.
 
 ## Quick start: Proteus Mac
 
@@ -44,6 +43,8 @@ flowchart LR
 - **Button remaps.** Remap any Proteus button to a mouse click (buttons 1–32), a key or shortcut (click **Record** and press it, for example ⌃⌘D), a system **action** (Mission Control, App Exposé, Show Desktop, next or previous Space, last app, next window), or **go to layer** (switch or hold), either on every layer or on a single layer. Held clicks drag, and quick presses double-click. Only the Proteus's presses change; your regular keyboard and mouse keep working normally.
 - **Layer indicators.** The menu bar icon shows the current stick action (and the menu lets you switch layers directly). Optionally flash layer changes with [Aurora Glass](https://auroraglass.app) or a Liquid Glass pop-up. Sounds are off by default, with a configurable sound per layer.
 - **Updates.** Settings → General shows the version, checks GitHub Releases (once a day, or on demand), downloads a new version with a progress bar, and installs and relaunches it after checking it's signed by the same developer. The menu shows when an update is available.
+- **Fun stats.** See how far you've scrolled (in Eiffel Towers, football fields and marathons), how long you've spent scrolling, and how often you switch layers and apps. On by default, stored only on your Mac, never sent anywhere, and easy to turn off.
+![Stats in Proteus Mac](docs/settings-stats.png)
 - **Share your setup.** Settings → General can export your settings, layers and remaps to a file and import one someone shared, or reset everything to factory settings.
 - **Multi-display support.** Scrolling goes to the window under the pointer, the pop-up appears on the active display, and app windows move back onto a screen if a display is unplugged.
 
@@ -60,9 +61,9 @@ app/build.sh            # ad-hoc local build
 app/build.sh --release  # Developer ID sign and notarize
 ```
 
-## Alternative: Karabiner-Elements
+## Where it started: Karabiner-Elements
 
-If you prefer [Karabiner-Elements](https://karabiner-elements.pqrs.org/), you can use the included rule instead of Proteus Mac. ([Aurora Glass](https://auroraglass.app) is optional.) Remember to use only one option — Karabiner grabs the Proteus exclusively, preventing Proteus Mac from seeing it.
+Before Proteus Mac existed, this was a [Karabiner-Elements](https://karabiner-elements.pqrs.org/) rule. It does less (a pointer/scroll toggle and four button remaps, no layers or analog scrolling), but if you already use Karabiner and would rather not run custom software, it works well. ([Aurora Glass](https://auroraglass.app) is optional.) Use it *or* Proteus Mac, not both: Karabiner grabs the Proteus exclusively, so the app can't see it.
 
 ### Install
 

@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func applicationWillTerminate(_ note: Notification) {
+        Stats.shared.flush()
         engine.releaseAll()   // never leave ⌘ held, the mouse seized, or the pointer hidden
     }
 

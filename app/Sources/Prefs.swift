@@ -62,6 +62,7 @@ final class Prefs: ObservableObject {
         "scrollStyle": ScrollStyle.smooth.rawValue,   // how scroll events look to apps
         "glide": false,          // keep scrolling briefly after the stick is let go
         "glideLength": 0.45,     // how long the glide lasts (time constant, seconds)
+        "keepStats": true,       // fun usage stats, stored only on this Mac
         "checkUpdates": true,    // look for a newer release on GitHub once a day
         "sound": false,          // off by default
         "soundVolume": 0.5,
@@ -101,6 +102,7 @@ final class Prefs: ObservableObject {
     @Published var scrollStyle: ScrollStyle { didSet { guard !loading else { return }; d.set(scrollStyle.rawValue, forKey: "scrollStyle") } }
     @Published var glide: Bool { didSet { guard !loading else { return }; d.set(glide, forKey: "glide") } }
     @Published var glideLength: Double { didSet { guard !loading else { return }; d.set(glideLength, forKey: "glideLength") } }
+    @Published var keepStats: Bool { didSet { guard !loading else { return }; d.set(keepStats, forKey: "keepStats") } }
     @Published var checkUpdates: Bool { didSet { guard !loading else { return }; d.set(checkUpdates, forKey: "checkUpdates") } }
     @Published var blockUnmapped: Bool { didSet { guard !loading else { return }; d.set(blockUnmapped, forKey: "blockUnmapped") } }
     @Published var lockPointer: Bool {
@@ -121,7 +123,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeHidesOnMove = true; badgeReturn = 1; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeHidesOnMove = true; badgeReturn = 1; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
         load()
     }
 
@@ -165,6 +167,7 @@ final class Prefs: ObservableObject {
         lockPointer = d.bool(forKey: "lockPointer")
         blockUnmapped = d.bool(forKey: "blockUnmapped")
         checkUpdates = d.bool(forKey: "checkUpdates")
+        keepStats = d.bool(forKey: "keepStats")
         smoothing = d.double(forKey: "smoothing")
         scrollStyle = ScrollStyle(rawValue: d.string(forKey: "scrollStyle") ?? "") ?? .smooth
         glide = d.bool(forKey: "glide")

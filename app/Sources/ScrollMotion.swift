@@ -75,6 +75,7 @@ final class ScrollMotion {
     /// One display frame. `targetX/Y` is what the stick asks for (0 when let go).
     func frame(targetX: Double, targetY: Double, dt: Double) {
         let pushing = targetX != 0 || targetY != 0
+        if sink == nil, pushing || state != .idle { Stats.shared.add(.scrollSeconds, dt) }
         let ease = smoothing <= 0.001 ? 1 : 1 - exp(-dt / smoothing)
 
         if pushing {
@@ -138,6 +139,8 @@ final class ScrollMotion {
 
     private func post(dx: Int32, dy: Int32, phase: Int64, momentum: Int64) {
         if let sink { sink(dx, dy, phase, momentum); return }
+        let unit = style == .classic ? lineHeight : 1
+        Stats.shared.add(.scrollPoints, (abs(Double(dx)) + abs(Double(dy))) * unit)
         if style != .trackpad, phase == 4 || momentum == 3 { return }   // wheels have no "end" marker
         guard let e = CGEvent(scrollWheelEvent2Source: nil, units: style == .classic ? .line : .pixel, wheelCount: 2,
                               wheel1: dy, wheel2: dx, wheel3: 0) else { return }
