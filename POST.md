@@ -73,7 +73,7 @@ I built Proteus Mac with an AI coding agent ([Claude Code](https://claude.com/cl
 - **Layers.** One button cycles through layers, and each layer decides what the stick does: move the pointer, scroll, adjust volume, switch apps, or move between Spaces. Every layer can also carry its own button mappings.
 - **Scrolling that matches your thumb.** Nudge the stick and the page creeps. Push it to the edge and it flies, picking up speed the longer you hold it. It's smooth too, with ideas borrowed (and credited) from [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix).
 - **Remap anything.** Turn any button into a click, a key, or one of mouse buttons 6 to 32. Because no ordinary mouse has those buttons, they make clean shortcut triggers.
-- **Fun stats.** It keeps a private tally of how far you've scrolled. My first big day was about one Eiffel Tower.
+- **Fun stats.** It keeps a private tally of how far you've scrolled, measured in things like Eiffel Towers and marathons.
 - **Point and press.** Click Detect, press any button on the Proteus, and the app learns it automatically. You never have to guess what key code it sends.
 
 ![Layers in Proteus Mac](docs/settings-layers.png)
