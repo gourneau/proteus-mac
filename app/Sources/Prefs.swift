@@ -55,6 +55,10 @@ final class Prefs: ObservableObject {
         "lockPointer": true,     // keep the pointer still in scroll and volume layers
         "pointerBadge": false,   // a small scroll badge next to the locked pointer
         "hidePointer": false,    // hide the pointer in stick layers
+        "smoothing": 0.06,       // seconds to ease scroll speed changes
+        "scrollStyle": ScrollStyle.trackpad.rawValue,   // how scroll events look to apps
+        "glide": false,          // keep scrolling briefly after the stick is let go
+        "glideLength": 0.45,     // how long the glide lasts (time constant, seconds)
         "checkUpdates": true,    // look for a newer release on GitHub once a day
         "sound": false,          // off by default
         "soundVolume": 0.5,
@@ -90,6 +94,10 @@ final class Prefs: ObservableObject {
         didSet { guard !loading else { return }; if let data = try? JSONEncoder().encode(layers) { d.set(data, forKey: "layers") } }
     }
     @Published var volumeRate: Double { didSet { guard !loading else { return }; d.set(volumeRate, forKey: "volumeRate") } }
+    @Published var smoothing: Double { didSet { guard !loading else { return }; d.set(smoothing, forKey: "smoothing") } }
+    @Published var scrollStyle: ScrollStyle { didSet { guard !loading else { return }; d.set(scrollStyle.rawValue, forKey: "scrollStyle") } }
+    @Published var glide: Bool { didSet { guard !loading else { return }; d.set(glide, forKey: "glide") } }
+    @Published var glideLength: Double { didSet { guard !loading else { return }; d.set(glideLength, forKey: "glideLength") } }
     @Published var checkUpdates: Bool { didSet { guard !loading else { return }; d.set(checkUpdates, forKey: "checkUpdates") } }
     @Published var blockUnmapped: Bool { didSet { guard !loading else { return }; d.set(blockUnmapped, forKey: "blockUnmapped") } }
     @Published var lockPointer: Bool {
@@ -107,7 +115,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = false; hidePointer = false; blockUnmapped = true; checkUpdates = true
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = false; hidePointer = false; blockUnmapped = true; checkUpdates = true; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
         load()
     }
 
@@ -151,6 +159,10 @@ final class Prefs: ObservableObject {
         lockPointer = d.bool(forKey: "lockPointer")
         blockUnmapped = d.bool(forKey: "blockUnmapped")
         checkUpdates = d.bool(forKey: "checkUpdates")
+        smoothing = d.double(forKey: "smoothing")
+        scrollStyle = ScrollStyle(rawValue: d.string(forKey: "scrollStyle") ?? "") ?? .trackpad
+        glide = d.bool(forKey: "glide")
+        glideLength = d.double(forKey: "glideLength")
         pointerBadge = d.bool(forKey: "pointerBadge")
         hidePointer = d.bool(forKey: "hidePointer")
         sound = d.bool(forKey: "sound")

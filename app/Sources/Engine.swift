@@ -104,7 +104,8 @@ final class Engine {
     private var rawX = 0.0, rawY = 0.0, lastX = 0.0, lastY = 0.0
     private var lastMove = 0.0, lastReport = 0.0, reportInterval = 0.02
     private var holdTime = 0.0, remX = 0.0, remY = 0.0, remV = 0.0, lastTick = 0.0, lastPublish = 0.0
-    private var ticker: Timer?
+    private lazy var clock = FrameClock { [weak self] in self?.tick() }
+    private let motion = ScrollMotion()
 
     // Pointer lock: in a scroll or volume layer the pointer stays put. macOS moves the
     // pointer before any app sees the event, so dropping events isn't enough: we put
@@ -324,14 +325,13 @@ final class Engine {
     // MARK: Scrolling
 
     private func updateTicker() {
+        if action != .scroll { motion.stop() }
         if action != .pointer || previewing {
-            guard ticker == nil else { return }
+            guard !clock.running else { return }
             lastTick = CACurrentMediaTime()
-            let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in self?.tick() }
-            RunLoop.main.add(t, forMode: .common)
-            ticker = t
+            clock.start()
         } else {
-            ticker?.invalidate(); ticker = nil
+            clock.stop()
             live.set(\.stick, .zero); live.set(\.speed, 0); live.set(\.boost, 1)
         }
     }
@@ -359,6 +359,7 @@ final class Engine {
         if tilt > 1 { nx /= tilt; ny /= tilt }
 
         var speed = 0.0, boost = 1.0
+        var targetX = 0.0, targetY = 0.0   // scroll speed the stick asks for, px/s
         let dz = min(prefs.deadZone, 0.9)
         if tilt > dz {
             let t = (min(tilt, 1) - dz) / (1 - dz)
@@ -401,15 +402,21 @@ final class Engine {
             if action == .scroll, len > 0 {
                 // Stick direction is the direction you travel through the page.
                 let sign = prefs.reverse ? 1.0 : -1.0
-                remX += sign * ux / len * speed * dt
-                remY += sign * uy / len * speed * dt
-                postScroll()
+                targetX = sign * ux / len * speed
+                targetY = sign * uy / len * speed
             }
         } else {
             holdTime = 0
             stepArmed = true; stepKey = nil
         }
 
+        if action == .scroll {
+            motion.smoothing = prefs.smoothing
+            motion.style = prefs.scrollStyle
+            motion.glide = prefs.glide
+            motion.glideLength = prefs.glideLength
+            motion.frame(targetX: targetX, targetY: targetY, dt: dt)
+        }
         publishPreview(now, nx, ny, speed, boost)
     }
 
@@ -543,19 +550,6 @@ final class Engine {
         } else {
             PointerBadge.shared.hide()
         }
-    }
-
-    private func postScroll() {
-        let wx = Int32(remX.rounded(.towardZero)), wy = Int32(remY.rounded(.towardZero))
-        guard wx != 0 || wy != 0 else { return }
-        remX -= Double(wx); remY -= Double(wy)
-        guard let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
-                              wheel1: wy, wheel2: wx, wheel3: 0) else { return }
-        // Aim at the window under the pointer, on whichever display that is.
-        if let here = CGEvent(source: nil)?.location { e.location = here }
-        e.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        e.setIntegerValueField(.eventSourceUserData, value: proteusEventMarker)
-        e.post(tap: .cghidEventTap)
     }
 
     // MARK: Event filter (everything the system delivers)

@@ -200,6 +200,25 @@ struct ScrollingPane: View {
             } footer: {
                 Text("The further you push the stick, the faster it scrolls. A higher curve keeps small pushes slow for fine control.")
             }
+            Section {
+                Picker("Scroll style", selection: $prefs.scrollStyle) {
+                    ForEach(ScrollStyle.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                SliderRow(title: "Smoothing", value: $prefs.smoothing, range: 0...0.2) {
+                    $0 < 0.005 ? "Off" : "\(Int(($0 * 1000).rounded())) ms"
+                }
+                Toggle("Glide after you let go", isOn: $prefs.glide)
+                if prefs.glide {
+                    SliderRow(title: "Glide length", value: $prefs.glideLength, range: 0.15...1.2) {
+                        $0 < 0.35 ? "Short" : $0 < 0.7 ? "Medium" : "Long"
+                    }
+                }
+            } header: {
+                Text("Feel")
+            } footer: {
+                Text("Trackpad: apps scroll as smoothly as with a trackpad, with the bounce at the top and bottom of a page. Smooth wheel: smooth, without the bounce. Classic wheel: notched steps, like an old mouse wheel. Smoothing eases speed changes. Glide keeps a page moving for a moment after you let go, like a trackpad flick. Thanks to Mac Mouse Fix for the ideas.")
+            }
             Section("Direction") {
                 Toggle("Scroll sideways too", isOn: $prefs.horizontal)
                 Toggle("Lock to one direction at a time", isOn: $prefs.axisLock).disabled(!prefs.horizontal)

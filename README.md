@@ -37,6 +37,7 @@ flowchart LR
 - **Layers.** The mode button steps through layers (or holds the next layer while pressed). Each layer defines what the stick does: move the pointer, scroll, change system volume, switch apps and windows, or move between Spaces. Default layers are **Pointer** and **Scroll**, and you can add your own with per-layer button remaps and sounds. Any layer can also have its **own button** that jumps straight to it (hold it for just a moment, or press to switch), and layers can be left out of the mode button's cycle, for example an app switcher you only want while holding a button.
 - **Any Proteus button as the mode button.** Defaults to **E** (pressing the stick in out of the box). Click **Detect** and press any Proteus button to change it. The **Overview** page shows which button currently switches layers.
 - **Analog scrolling.** Pushing further scrolls faster, with a configurable dead zone and response curve. Holding the stick at full tilt ramps up speed further (hold boost).
+- **Smooth, trackpad-style scrolling.** Scrolling runs in step with your display's refresh, is sent as a trackpad gesture (so apps scroll natively and bounce at the edges), and speed changes are smoothed. Pick the scroll style: Trackpad (default), Smooth wheel, or Classic wheel (notched steps). Optional glide keeps a page moving briefly after you let go.
 - **App switcher and Spaces layers.** In an app switcher layer, flick the stick right or left to step through apps (⌘Tab) and let go to pick one; flick down or up for the next or previous window of the current app (⌘\`). In a Spaces layer, flick right or left to change Space, up for Mission Control, and down for App Exposé. Hold the stick to keep stepping.
 - **Pointer lock (on by default).** In scroll, volume, app switcher and Spaces layers the pointer stays put while you push the stick; a trackpad still moves it. When the Proteus's mouse is its own HID device, the app opens it exclusively while you're in those layers, so macOS gets no movement from it at all. Otherwise it puts the pointer back on every movement with a short event-suppression pause, the technique [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix) uses. Optional: a small scroll badge next to the pointer, or hide the pointer entirely while scrolling (both off by default).
 - **Block unmapped keys (on by default).** Proteus keys that are not remapped are swallowed so they cannot type stray letters or trigger system beeps.
@@ -108,6 +109,10 @@ Restore `~/.config/karabiner/karabiner.json.original-before-proteus` (your confi
   - Read it directly in your own app with `IOUSBHost`.
   - Use a DriverKit driver such as [leetrout/macgip](https://github.com/leetrout/macgip) (requires an Apple Developer account and adding `366c:0005`).
   - Put [HID Remapper](https://www.remapper.org/) hardware in front of it.
+
+## Credits
+
+Thanks to [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix) by Noah Nuebling: the pointer freeze (warping with a short event-suppression pause) and the smooth-scrolling ideas (display-synced events, trackpad gesture phases, momentum) come from studying it. Proteus Mac's code is written from scratch; no Mac Mouse Fix code is included.
 
 ## License
 
