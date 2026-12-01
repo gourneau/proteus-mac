@@ -176,14 +176,17 @@ struct ConnectionCard: View {
             if live.heardInput && live.controllerActive {
                 Row(state: .ok, text: "Controller on and responding")
             } else if live.heardInput {
-                Row(state: .off, text: "Controller quiet for a while (asleep?). Press any button to wake it.")
+                Row(state: .off, text: "Controller quiet for a while. If it's off, press the power button (the triangle) on its power cube.")
             } else if dongleHID {
-                Row(state: .warn, text: "Controller off or asleep. Turn it on and press any button.")
+                Row(state: .warn, text: "Controller off or asleep. Turn it on with the power button (the triangle) on its power cube, then press any button.")
             } else {
                 Row(state: .off, text: "Controller: waiting for the dongle")
             }
             if usb.contains(0x0002) {
                 Row(state: .info, text: "Charger cable connected (used by Byowave's configurator)")
+            }
+            if dongleHID && !(live.heardInput && live.controllerActive) {
+                LightsGuide()
             }
             if !live.ready {
                 HStack {
@@ -199,6 +202,29 @@ struct ConnectionCard: View {
     }
 
     enum State { case ok, warn, off, info }
+
+    /// What the power cube's lights mean (per SpecialEffect's GameAccess guide).
+    struct LightsGuide: View {
+        var body: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("The controller's lights").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                light([.blue], "Blue: connected to the dongle. You're good to go.")
+                light([.red, .yellow, .green, .blue, .purple], "Rainbow: syncing modules you just added. It turns blue when they're all connected.")
+                light([.gray], "Not turning blue: a module isn't seated properly. Snap it on again.")
+                Link("More about the Proteus's lights", destination: URL(string: "https://gameaccess.info/byowave-proteus-controller/")!)
+                    .font(.caption)
+            }
+            .padding(.leading, 26)
+        }
+
+        private func light(_ colors: [Color], _ text: String) -> some View {
+            HStack(spacing: 8) {
+                Circle().fill(AngularGradient(colors: colors + [colors[0]], center: .center))
+                    .frame(width: 10, height: 10)
+                Text(text).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
 
     struct Row: View {
         let state: State
@@ -494,7 +520,7 @@ struct LayersPane: View {
             } header: {
                 Text("Layers")
             } footer: {
-                Text("Each layer decides what the stick does, and can have its own button remaps (Settings → Buttons). The mode button steps through the layers in its cycle, in this order. Give any layer its own button to jump straight to it: hold it for just a moment, or press to switch.")
+                Text("Each layer decides what the stick does, and can have its own button remaps (Settings → Buttons). The mode button steps through the layers in its cycle, in this order. Give any layer its own button to jump straight to it: While held uses the layer only while you hold the button; Switch changes to it and stays.")
             }
             Section {
                 LabeledContent("Button") {
@@ -575,8 +601,10 @@ struct LayerRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 12) {
-                Toggle("In the mode button's cycle", isOn: layer.inCycle)
+                Toggle("In cycle", isOn: layer.inCycle)
                     .toggleStyle(.checkbox)
+                    .fixedSize()
+                    .help("The mode button steps through layers that are in its cycle")
                 Spacer()
                 LayerButton(layer: prefs.layers[index])
             }
@@ -605,22 +633,26 @@ struct LayerButton: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text("Own button").foregroundStyle(.secondary)
-            DetectButton(id: layer.id, current: index.flatMap { prefs.remaps[$0].from }) { trigger in
+            Text("Own button").foregroundStyle(.secondary).fixedSize()
+            DetectButton(id: layer.id, current: index.flatMap { prefs.remaps[$0].from }, labelWidth: 96) { trigger in
                 if let i = index { prefs.remaps[i].from = trigger }
                 else { prefs.remaps.append(Remap(from: trigger, to: Output(kind: .layer, layer: layer.id, momentary: true))) }
             }
-            if let i = index {
-                Picker("", selection: $prefs.remaps[i].to.momentary) {
-                    Text("Hold").tag(true)
-                    Text("Press").tag(false)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                Button { prefs.remaps.remove(at: i) } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.borderless).help("Remove this button")
+            // Always laid out the same, so nothing jumps when a button is set.
+            Picker("", selection: Binding(
+                get: { index.map { prefs.remaps[$0].to.momentary } ?? true },
+                set: { v in if let i = index { prefs.remaps[i].to.momentary = v } })) {
+                Text("While held").tag(true)
+                Text("Switch").tag(false)
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .disabled(index == nil)
+            Button { if let i = index { prefs.remaps.remove(at: i) } } label: { Image(systemName: "xmark.circle.fill") }
+                .buttonStyle(.borderless).help("Remove this button")
+                .opacity(index == nil ? 0 : 1)
+                .disabled(index == nil)
         }
     }
 }
@@ -629,6 +661,7 @@ struct LayerButton: View {
 struct DetectButton: View {
     let id: UUID
     let current: Trigger?
+    var labelWidth: CGFloat = 120
     let onDetect: (Trigger) -> Void
     @ObservedObject var live = Live.shared
 
@@ -638,7 +671,7 @@ struct DetectButton: View {
             Text(waiting ? "Press a button…" : current?.name ?? "Not set")
                 .foregroundStyle(waiting ? Color.orange : current == nil ? .secondary : .primary)
                 .lineLimit(1)
-                .frame(width: 120, alignment: .trailing)   // fixed, so nothing shifts while waiting
+                .frame(width: labelWidth, alignment: .trailing)   // fixed, so nothing shifts while waiting
             Button {
                 if waiting { Engine.shared.cancelLearning() } else { Engine.shared.learn(id: id) { onDetect($0) } }
             } label: {
@@ -751,7 +784,13 @@ struct RemapRow: View {
                     }
                     .labelsHidden()
                     .fixedSize()
-                    Toggle("Only while held", isOn: $remap.to.momentary)
+                    Picker("", selection: $remap.to.momentary) {
+                        Text("Switch").tag(false)
+                        Text("While held").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
                 } else if remap.to.kind == .mouse {
                     Picker("", selection: $remap.to.button) {
                         ForEach(1...32, id: \.self) { Text(Output.buttonName($0)).tag($0) }
@@ -826,6 +865,10 @@ struct StatsPane: View {
             }
             Section {
                 Toggle("Keep stats", isOn: $prefs.keepStats)
+                Picker("Distances in", selection: $prefs.statsUnits) {
+                    ForEach(StatsUnits.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
                 HStack {
                     Text("Stats stay on this Mac. They're never sent anywhere.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -1159,7 +1202,8 @@ struct SetupView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         StatusLine(ok: live.connected, text: live.connected ? "Dongle plugged in" : "Plug the USB dongle into this Mac")
                         StatusLine(ok: live.heardInput, text: live.heardInput ? "Controller on and responding"
-                                   : live.connected ? "Turn the controller on and press any button" : "Then turn the controller on")
+                                   : live.connected ? "Turn the controller on with the power button (the triangle) on its power cube, then press any button"
+                                   : "Then turn the controller on with its power button (the triangle)")
                     }
                     if live.karabinerRunning {
                         Label("Karabiner-Elements is running. If it's set to modify the Proteus, it hides the Proteus from this app: turn off “Modify events” for it in Karabiner → Devices.",

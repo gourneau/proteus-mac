@@ -93,10 +93,25 @@ enum FunUnits {
         ("transatlantic flight", "transatlantic flights", 7 * 3600),
     ]
 
+    /// Metric or US units, as set in Settings → Stats (Automatic follows the Mac's region).
+    static var usesMetric: Bool {
+        switch Prefs.shared.statsUnits {
+        case .metric: true
+        case .us: false
+        case .automatic: Locale.current.measurementSystem != .us
+        }
+    }
+
     static func distance(_ metres: Double) -> String {
-        if metres < 1 { return String(format: "%.0f cm", metres * 100) }
-        if metres < 1000 { return String(format: metres < 10 ? "%.1f m" : "%.0f m", metres) }
-        return String(format: "%.2f km", metres / 1000)
+        if usesMetric {
+            if metres < 1 { return String(format: "%.0f cm", metres * 100) }
+            if metres < 1000 { return String(format: metres < 10 ? "%.1f m" : "%.0f m", metres) }
+            return String(format: "%.2f km", metres / 1000)
+        }
+        let feet = metres / 0.3048
+        if feet < 3 { return String(format: "%.0f in", feet * 12) }
+        if feet < 5280 { return String(format: feet < 100 ? "%.1f ft" : "%.0f ft", feet) }
+        return String(format: "%.2f mi", feet / 5280)
     }
 
     /// "That's 3.2 Eiffel Towers." / "That's about one Eiffel Tower."

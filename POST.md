@@ -64,19 +64,21 @@ Here's a normal minute at my Mac. I point at a text box, click, press the dictat
 
 ## Remixing the software on a Mac
 
-Byowave's configurator gets you most of the way there. For the rest, scrolling with the thumbstick, custom layers, and turning buttons into mouse clicks, I built **[Proteus Mac](https://github.com/gourneau/proteus-mac/releases/latest)**, a free, open-source Mac menu bar app for the controller. There are no drivers to install, only two standard macOS permissions that the app walks you through.
+Byowave's configurator gets you most of the way there. For the rest, scrolling with the thumbstick, custom layers, and turning buttons into mouse clicks, I built **[Proteus Mac](https://github.com/gourneau/proteus-mac/releases/latest)**, a free, open-source Mac menu bar app (signed and notarized for macOS 26+). There are no drivers to install, only two standard macOS permissions that the app walks you through.
 
 I built Proteus Mac with an AI coding agent ([Claude Code](https://claude.com/claude-code)), and that's the quiet second half of this story. Here's the plain truth: AI agents have made customizing software very easy now. Not effortless, because you still have to test and steer, but easy enough that a custom utility is a weekend project instead of a career. The Proteus gives you hardware made to be rearranged, and coding agents give you software that's just as easy to shape around your habits.
 
 ![Proteus Mac](docs/settings-overview.png)
 
-- **Layers.** One button cycles through layers, and each layer decides what the stick does: move the pointer, scroll, adjust volume, switch apps, or move between Spaces. Every layer can also carry its own button mappings.
-- **Scrolling that matches your thumb.** Nudge the stick and the page creeps. Push it to the edge and it flies, picking up speed the longer you hold it. It's smooth too, with ideas borrowed (and credited) from [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix).
-- **Remap anything.** Turn any button into a click, a key, or one of mouse buttons 6 to 32. Because no ordinary mouse has those buttons, they make clean shortcut triggers.
-- **Fun stats.** It keeps a private tally of how far you've scrolled, measured in things like Eiffel Towers and marathons.
-- **Point and press.** Click Detect, press any button on the Proteus, and the app learns it automatically. You never have to guess what key code it sends.
+- **Layers.** One button cycles through layers (or holds the next one), and each layer decides what the stick does: move the pointer, scroll, adjust volume, switch apps and windows, or move between Spaces. Layers can also stay out of the cycle with their own hold or press button, and every layer can carry its own button mappings.
+- **Scrolling that matches your thumb.** Nudge the stick and the page creeps. Push it to the edge and it flies, picking up speed the longer you hold it. It runs in step with your display's refresh — with Smooth wheel, Trackpad, or Classic wheel styles, optional glide, pointer lock that hands right back to your regular mouse or trackpad, and a small Liquid Glass scroll badge — using ideas borrowed (and credited) from [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix).
+- **Remap anything.** Turn any button into a click, a key or recorded shortcut, a macOS action like Mission Control or switching Spaces, a jump to another layer, or one of mouse buttons 6 to 32. Because no ordinary mouse has those buttons, they make clean shortcut triggers. Unmapped Proteus keys are blocked by default so you don't get stray letters or beeps.
+- **Fun stats and shareable setups.** It keeps a private, on-Mac tally of how far you've scrolled — converted to real size from your display, in fun units from bananas to marathons or metric and US units — plus time spent scrolling, layer switches, and more. You can export your setup as JSON to share, and the app handles updates from GitHub on its own.
+- **Point and press.** Click Detect, press any button on the Proteus, and the app learns it automatically. You never have to guess what key code it sends. The Overview page also gives you a live stick preview and a connection card for your dongle and controller.
 
 ![Layers in Proteus Mac](docs/settings-layers.png)
+
+![Stats in Proteus Mac](docs/settings-stats.png)
 
 **Where it started.** Before I built the app, I did all of this with **[Karabiner-Elements](https://karabiner-elements.pqrs.org/)**. That [configuration](https://github.com/gourneau/proteus-mac/blob/main/karabiner/proteus-scroll-toggle.json) is still in [my repo](https://github.com/gourneau/proteus-mac): one button toggles the stick between pointer and scroll wheel, and X, Y, Space, and Down become clicks and Enter. If you already use Karabiner and would rather not run custom software, it's a good way to go. Just use one or the other, not both.
 
@@ -84,7 +86,7 @@ I built Proteus Mac with an AI coding agent ([Claude Code](https://claude.com/cl
 
 - **Plug in the charging cable to configure it.** If you connect over the dongle in HID mode, Chrome reports "No compatible devices found," because [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API) blocks websites from accessing keyboards and mice. Over the cable, the configurator connects immediately.
 - **Stick to HID mode on a Mac.** macOS doesn't recognize the Proteus's Xbox-style game mode out of the box, and you don't need it for mouse and keyboard use.
-- **Want to use it as a game controller on a Mac anyway?** There are a few routes, though I haven't tested them and they'll likely need small tweaks (the exact kind an AI agent handles well): [SDL3](https://github.com/libsdl-org/SDL) built with libusb already knows the Proteus ([gip-pad](https://github.com/patodois/gip-pad) shows how), [macgip](https://github.com/leetrout/macgip) is a macOS driver for Xbox-protocol controllers that would need the Proteus's device ID added, and [HID Remapper](https://www.remapper.org/) handles the translation in hardware.
+- **Want to use it as a game controller on a Mac anyway?** There are a few routes, though I haven't tested them and they'll likely need small tweaks (the exact kind an AI agent handles well): [SDL3](https://github.com/libsdl-org/SDL) built with libusb already knows the Proteus ([gip-pad](https://github.com/patodois/gip-pad) shows how), [macgip](https://github.com/leetrout/macgip) is a macOS driver for Xbox-protocol controllers that would need the Proteus's device ID added, and [HID Remapper](https://www.remapper.org/) handles the translation in hardware. (I'm tracking [Xbox/GIP mode support](https://github.com/gourneau/proteus-mac/issues/1) and [controlling other Macs from one Proteus](https://github.com/gourneau/proteus-mac/issues/2) as research ideas for later.)
 - **Watch Karabiner around your other keyboards.** If you remap keys in macOS System Settings, configure Karabiner to ignore your regular keyboards. The [rule in my repo](https://github.com/gourneau/proteus-mac/blob/main/karabiner/devices.json) already does.
 
 ## Why it stays on my desk
