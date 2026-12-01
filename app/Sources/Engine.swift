@@ -20,7 +20,6 @@ import IOKit.hid
 
 let byowaveVendor = 0x366C
 let proteusHIDProduct = 0x0006
-private let ourMarker: Int64 = 0x5052_4F54 // tags events we post so our own tap lets them through
 private let matchWindow = 0.1              // s: a key event this close to a Proteus press is the Proteus's
 private let moveWindow = 0.05              // s: pointer motion this close to Proteus motion is the Proteus's
 private let holdDelay = 0.012              // s: how long an unmatched key waits for a late Proteus report
@@ -55,6 +54,7 @@ final class Engine {
         let i = ((index % count) + count) % count
         guard i != layerIndex else { return }
         layerIndex = i
+        releaseCommand()
         holdTime = 0; remX = 0; remY = 0; remV = 0
         live.set(\.layerIndex, i); live.set(\.action, action); live.set(\.layerName, layer.name)
         if action != .pointer {
@@ -98,6 +98,11 @@ final class Engine {
     // it back where it was. Motion while the stick is idle (a trackpad) moves it.
     private var anchor = CGPoint.zero, prevAnchor = CGPoint.zero, anchorSetAt = 0.0
     private var lastActivity = -100.0   // last time the Proteus sent anything
+
+    // App switcher and Spaces layers: a firm flick is one step; holding repeats.
+    private var stepKey: (horizontal: Bool, dir: Int)?
+    private var stepArmed = true, nextRepeat = 0.0
+    private var commandHeld = false, lastStep = 0.0
     private let stickActive = 0.3   // s: motion this soon after Proteus motion is the Proteus's
 
     // MARK: Setup
@@ -272,18 +277,24 @@ final class Engine {
             event?.setIntegerValueField(.mouseEventClickState, value: lastClick.button == b ? lastClick.count : 1)
         case .layer:
             return
+        case .action:
+            if down { out.system.perform() }
+            return
         case .key:
+            // Like a keyboard: modifiers down, key down ... key up, modifiers up.
             guard let code = Trigger.keyCodes[out.key] else { return }
-            event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)
             var flags: CGEventFlags = []
             if out.command { flags.insert(.maskCommand) }
             if out.option { flags.insert(.maskAlternate) }
             if out.control { flags.insert(.maskControl) }
             if out.shift { flags.insert(.maskShift) }
-            event?.flags = flags
+            if down { Keys.modifiers(flags, down: true) }
+            Keys.post(CGKeyCode(code), down: down, flags: flags)
+            if !down { Keys.modifiers(flags, down: false) }
+            return
         }
         guard let event else { return }
-        event.setIntegerValueField(.eventSourceUserData, value: ourMarker)
+        event.setIntegerValueField(.eventSourceUserData, value: proteusEventMarker)
         event.post(tap: .cghidEventTap)
     }
 
@@ -307,6 +318,8 @@ final class Engine {
         let dt = min(0.05, now - lastTick)
         lastTick = now
         if action != .pointer, prefs.lockPointer, now - lastMove < stickActive { holdPointer() }
+        // ⌘Tab: once the stick has rested a moment, let go of ⌘ to pick the app.
+        if commandHeld, now - lastStep > 0.45, now - lastMove > 0.15 { releaseCommand() }
 
         // The stick is "released" once reports stop arriving.
         let stale = max(0.035, reportInterval * 2.5)
@@ -326,6 +339,12 @@ final class Engine {
                 boost = 1 + (prefs.maxBoost - 1) * r * r * (3 - 2 * r)   // smoothstep
             }
             speed = pow(t, prefs.curve) * prefs.topSpeed * boost
+
+            if action == .appSwitcher || action == .spaces {
+                step(nx: nx, ny: ny, tilt: t, boost: boost, now: now)
+                publishPreview(now, nx, ny, 0, boost)
+                return
+            }
 
             if action == .volume {
                 // Up for louder, down for quieter; the further you push, the faster.
@@ -359,6 +378,7 @@ final class Engine {
             }
         } else {
             holdTime = 0
+            stepArmed = true; stepKey = nil
         }
 
         publishPreview(now, nx, ny, speed, boost)
@@ -368,6 +388,55 @@ final class Engine {
         guard previewing, now - lastPublish > 1.0 / 30 else { return }
         lastPublish = now
         live.set(\.stick, CGPoint(x: nx, y: ny)); live.set(\.speed, speed); live.set(\.boost, boost)
+    }
+
+    // MARK: App switcher and Spaces
+
+    private func step(nx: Double, ny: Double, tilt: Double, boost: Double, now: Double) {
+        // Ease off to re-arm, so each firm flick is exactly one step.
+        guard tilt > 0.35 else { stepArmed = true; stepKey = nil; return }
+        let horizontal = abs(nx) >= abs(ny)
+        let dir = horizontal ? (nx > 0 ? 1 : -1) : (ny > 0 ? 1 : -1)   // y: down is +1
+        if stepKey == nil || stepKey!.horizontal != horizontal || stepKey!.dir != dir {
+            stepKey = (horizontal, dir); stepArmed = true
+        }
+        lastStep = now
+        if stepArmed {
+            stepArmed = false
+            fireStep(horizontal: horizontal, dir: dir)
+            nextRepeat = now + 0.4
+            return
+        }
+        // Held past the edge: keep stepping, faster the further you push.
+        let repeats = action == .appSwitcher || horizontal   // Mission Control / Exposé fire once
+        guard repeats, now >= nextRepeat else { return }
+        fireStep(horizontal: horizontal, dir: dir)
+        let rate = action == .spaces ? 2.5 : (3 + 9 * tilt * tilt) * boost
+        nextRepeat = now + 1 / rate
+    }
+
+    private func fireStep(horizontal: Bool, dir: Int) {
+        switch (action, horizontal) {
+        case (.appSwitcher, true):
+            if !commandHeld { Keys.modifiers(.maskCommand, down: true); commandHeld = true }
+            Keys.post(Keys.tab, down: true, flags: dir > 0 ? .maskCommand : [.maskCommand, .maskShift])
+            Keys.post(Keys.tab, down: false, flags: dir > 0 ? .maskCommand : [.maskCommand, .maskShift])
+        case (.appSwitcher, false):
+            guard !commandHeld else { return }   // the ⌘Tab switcher is open
+            Keys.chord(Keys.grave, dir > 0 ? .maskCommand : [.maskCommand, .maskShift])
+        case (.spaces, true):
+            Keys.chord(dir > 0 ? Keys.right : Keys.left, .maskControl)
+        case (.spaces, false):
+            Keys.chord(dir < 0 ? Keys.up : Keys.down, .maskControl)
+        default:
+            break
+        }
+    }
+
+    func releaseCommand() {
+        guard commandHeld else { return }
+        commandHeld = false
+        Keys.modifiers(.maskCommand, down: false)
     }
 
     /// Put the pointer back at the anchor if the stick moved it.
@@ -395,7 +464,7 @@ final class Engine {
         // Aim at the window under the pointer, on whichever display that is.
         if let here = CGEvent(source: nil)?.location { e.location = here }
         e.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        e.setIntegerValueField(.eventSourceUserData, value: ourMarker)
+        e.setIntegerValueField(.eventSourceUserData, value: proteusEventMarker)
         e.post(tap: .cghidEventTap)
     }
 
@@ -407,7 +476,7 @@ final class Engine {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return pass
         }
-        if event.getIntegerValueField(.eventSourceUserData) == ourMarker { return pass }
+        if event.getIntegerValueField(.eventSourceUserData) == proteusEventMarker { return pass }
         let now = CACurrentMediaTime()
 
         switch type {
@@ -475,7 +544,7 @@ final class Engine {
                 ? Trigger.usageForKeyCode[e.getIntegerValueField(.keyboardEventKeycode)].map { Trigger(page: 0x07, usage: $0) }
                 : Trigger(page: 0x09, usage: UInt32(e.getIntegerValueField(.mouseEventButtonNumber) + 1))
             if let t, claims(t), isProteus(t, e.type, now) { continue }
-            e.setIntegerValueField(.eventSourceUserData, value: ourMarker)
+            e.setIntegerValueField(.eventSourceUserData, value: proteusEventMarker)
             e.post(tap: .cghidEventTap)
         }
         heldEvents.removeAll()

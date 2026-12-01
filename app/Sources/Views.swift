@@ -104,7 +104,9 @@ struct OverviewPane: View {
                                  threshold: prefs.boost ? prefs.boostThreshold : nil,
                                  active: live.action != .pointer, size: 168)
                     VStack(alignment: .leading, spacing: 16) {
-                        if live.action == .volume {
+                        if live.action == .appSwitcher || live.action == .spaces {
+                            Metric(title: "Stick", value: "Flick", unit: "to step")
+                        } else if live.action == .volume {
                             Metric(title: "Volume speed", value: String(format: "%.0f", live.speed), unit: "%/s")
                         } else {
                             Metric(title: "Scroll speed", value: "\(Int(live.speed))", unit: "px/s")
@@ -151,14 +153,15 @@ struct SwitchHint: View {
     let behavior: ButtonBehavior
     var body: some View {
         let verb = behavior == .hold ? "Hold" : "Press"
-        HStack(spacing: 8) {
-            Text(trigger == .stickClick ? "\(verb) the stick in to switch layers"
-                                        : "\(verb) \(trigger.name) on the Proteus to switch layers")
-            Text(trigger == .stickClick ? "E" : trigger.name)
-                .font(.system(.callout, design: .rounded).weight(.semibold))
-                .padding(.horizontal, 8).padding(.vertical, 2)
-                .background(.fill.tertiary, in: .rect(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+        let isDefault = trigger == .stickClick
+        VStack(spacing: 2) {
+            HStack(spacing: 6) {
+                Text(isDefault ? "\(verb) the stick in to switch layers" : "\(verb) \(trigger.name) to switch layers")
+                Text("(\(isDefault ? "E" : trigger.name))")
+                    .font(.system(.callout, design: .rounded).weight(.semibold))
+            }
+            Text(isDefault ? "The default. Change it in Layers." : "Change it in Layers.")
+                .font(.caption)
         }
         .font(.callout)
         .foregroundStyle(.secondary)
@@ -300,6 +303,7 @@ struct LayerRow: View {
     var body: some View {
         if index < prefs.layers.count {
             let layer = $prefs.layers[index]
+            VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 Text("\(index + 1)")
                     .font(.system(.callout, design: .rounded).weight(.semibold))
@@ -328,6 +332,12 @@ struct LayerRow: View {
                     prefs.remaps.removeAll { $0.layer == id }
                 } label: { Image(systemName: "minus.circle.fill") }
                     .buttonStyle(.borderless).disabled(prefs.layers.count <= 1).help("Remove this layer")
+            }
+            if let help = prefs.layers[index].stick.help {
+                Text(help).font(.caption).foregroundStyle(.secondary)
+                    .padding(.leading, 34)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             }
         }
     }
@@ -437,11 +447,18 @@ struct RemapRow: View {
                     Text("Mouse button").tag(Output.Kind.mouse)
                     Text("Key").tag(Output.Kind.key)
                     Text("Layer").tag(Output.Kind.layer)
+                    Text("Action").tag(Output.Kind.action)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                if remap.to.kind == .layer {
+                if remap.to.kind == .action {
+                    Picker("", selection: $remap.to.system) {
+                        ForEach(SystemAction.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                } else if remap.to.kind == .layer {
                     Picker("", selection: $remap.to.layer) {
                         Text("Choose…").tag(UUID?.none)
                         ForEach(prefs.layers) { Text($0.name).tag(UUID?.some($0.id)) }
@@ -456,6 +473,7 @@ struct RemapRow: View {
                     .labelsHidden()
                     .fixedSize()
                 } else {
+                    ShortcutRecorder(output: $remap.to)
                     HStack(spacing: 2) {
                         Toggle("⌃", isOn: $remap.to.control)
                         Toggle("⌥", isOn: $remap.to.option)
@@ -570,8 +588,24 @@ struct GeneralPane: View {
                     Button("Restore Defaults") { prefs.reset() }
                 }
             }
+            Section {
+                LabeledContent("Version", value: Updates.current)
+                HStack {
+                    Text(live.updateStatus.isEmpty ? "Updates come from GitHub Releases." : live.updateStatus)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if let update = live.update {
+                        Button("Download \(update.version)") { NSWorkspace.shared.open(update.page) }
+                            .buttonStyle(.glassProminent)
+                    }
+                    Button("Check for Updates") { (NSApp.delegate as? AppDelegate)?.runUpdateCheck(userAsked: true) }
+                        .buttonStyle(.glass)
+                }
+                Toggle("Check for updates automatically", isOn: $prefs.checkUpdates)
+            } header: {
+                Text("Updates")
+            }
             Section("About") {
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
                 LabeledContent("Made by", value: "Joshua Gourneau")
                 LabeledContent("Source") {
                     Link("github.com/gourneau/proteus-mac", destination: URL(string: "https://github.com/gourneau/proteus-mac")!)
@@ -606,6 +640,42 @@ struct SoundPicker: View {
             .buttonStyle(.borderless)
             .help("Play \(selection)")
         }
+    }
+}
+
+/// Click Record, then press a shortcut on the keyboard (⌃⌘D, say) to set a key remap.
+struct ShortcutRecorder: View {
+    @Binding var output: Output
+    @State private var recording = false
+    @State private var monitor: Any?
+
+    var body: some View {
+        Button(recording ? "Press a shortcut…" : "Record") {
+            recording ? stop() : start()
+        }
+        .buttonStyle(.glass)
+        .tint(recording ? .orange : nil)
+        .help("Record a shortcut by pressing it, modifiers and all")
+        .onDisappear(perform: stop)
+    }
+
+    private func start() {
+        recording = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard let usage = Trigger.usageForKeyCode[Int64(event.keyCode)] else { return nil }
+            let f = event.modifierFlags
+            output.key = usage
+            output.command = f.contains(.command); output.option = f.contains(.option)
+            output.control = f.contains(.control); output.shift = f.contains(.shift)
+            stop()
+            return nil   // don't let the shortcut do anything else while recording
+        }
+    }
+
+    private func stop() {
+        recording = false
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
     }
 }
 

@@ -34,13 +34,15 @@ flowchart LR
 
 ![Proteus Scroll Overview settings](docs/settings-overview.png)
 
-- **Layers.** The mode button steps through layers (or holds the next layer while pressed). Each layer defines what the stick does: move the pointer, scroll, or change system volume. Default layers are **Pointer** and **Scroll**, and you can add your own with per-layer button remaps and sounds.
+- **Layers.** The mode button steps through layers (or holds the next layer while pressed). Each layer defines what the stick does: move the pointer, scroll, change system volume, switch apps and windows, or move between Spaces. Default layers are **Pointer** and **Scroll**, and you can add your own with per-layer button remaps and sounds.
 - **Any Proteus button as the mode button.** Defaults to **E** (pressing the stick in out of the box). Click **Detect** and press any Proteus button to change it. The **Overview** page shows which button currently switches layers.
 - **Analog scrolling.** Pushing further scrolls faster, with a configurable dead zone and response curve. Holding the stick at full tilt ramps up speed further (hold boost).
+- **App switcher and Spaces layers.** In an app switcher layer, flick the stick right or left to step through apps (⌘Tab) and let go to pick one; flick down or up for the next or previous window of the current app (⌘\`). In a Spaces layer, flick right or left to change Space, up for Mission Control, and down for App Exposé. Hold the stick to keep stepping.
 - **Pointer lock (on by default).** In scroll and volume layers, the pointer stays put while you push the stick, while a trackpad still moves it normally. Because background apps cannot change the system cursor, you can enable an optional small scroll badge next to the pointer (off by default).
 - **Block unmapped keys (on by default).** Proteus keys that are not remapped are swallowed so they cannot type stray letters or trigger system beeps.
-- **Button remaps.** Remap any Proteus button to a mouse click (buttons 1–32), a key with modifiers, or **go to layer** (switch or hold), either on every layer or on a single layer. Held clicks drag, and quick presses double-click. Only the Proteus's presses change; your regular keyboard and mouse keep working normally.
+- **Button remaps.** Remap any Proteus button to a mouse click (buttons 1–32), a key or shortcut (click **Record** and press it, for example ⌃⌘D), a system **action** (Mission Control, App Exposé, Show Desktop, next or previous Space, last app, next window), or **go to layer** (switch or hold), either on every layer or on a single layer. Held clicks drag, and quick presses double-click. Only the Proteus's presses change; your regular keyboard and mouse keep working normally.
 - **Layer indicators.** The menu bar icon shows the current stick action (and the menu lets you switch layers directly). Optionally flash layer changes with [Aurora Glass](https://auroraglass.app) or a Liquid Glass pop-up. Sounds are off by default, with a configurable sound per layer.
+- **Updates.** Settings shows the version and checks GitHub Releases for a newer one (once a day, or on demand); the menu shows when an update is available.
 - **Multi-display support.** Scrolling goes to the window under the pointer, the pop-up appears on the active display, and app windows move back onto a screen if a display is unplugged.
 
 ![Proteus Scroll Layers settings](docs/settings-layers.png)

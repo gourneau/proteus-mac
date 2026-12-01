@@ -54,6 +54,7 @@ final class Prefs: ObservableObject {
         "blockUnmapped": true,   // swallow Proteus keys that aren't remapped (no stray typing or beeps)
         "lockPointer": true,     // keep the pointer still in scroll and volume layers
         "pointerBadge": false,   // a small scroll badge next to the locked pointer
+        "checkUpdates": true,    // look for a newer release on GitHub once a day
         "sound": false,          // off by default
         "soundVolume": 0.5,
     ]
@@ -88,6 +89,7 @@ final class Prefs: ObservableObject {
         didSet { guard !loading else { return }; if let data = try? JSONEncoder().encode(layers) { d.set(data, forKey: "layers") } }
     }
     @Published var volumeRate: Double { didSet { guard !loading else { return }; d.set(volumeRate, forKey: "volumeRate") } }
+    @Published var checkUpdates: Bool { didSet { guard !loading else { return }; d.set(checkUpdates, forKey: "checkUpdates") } }
     @Published var blockUnmapped: Bool { didSet { guard !loading else { return }; d.set(blockUnmapped, forKey: "blockUnmapped") } }
     @Published var lockPointer: Bool { didSet { guard !loading else { return }; d.set(lockPointer, forKey: "lockPointer") } }
     @Published var pointerBadge: Bool { didSet { guard !loading else { return }; d.set(pointerBadge, forKey: "pointerBadge") } }
@@ -99,7 +101,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = false; blockUnmapped = true
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = false; blockUnmapped = true; checkUpdates = true
         load()
     }
 
@@ -142,6 +144,7 @@ final class Prefs: ObservableObject {
         volumeRate = d.double(forKey: "volumeRate")
         lockPointer = d.bool(forKey: "lockPointer")
         blockUnmapped = d.bool(forKey: "blockUnmapped")
+        checkUpdates = d.bool(forKey: "checkUpdates")
         pointerBadge = d.bool(forKey: "pointerBadge")
         sound = d.bool(forKey: "sound")
         if let data = d.data(forKey: "layers"), let saved = try? JSONDecoder().decode([Layer].self, from: data), !saved.isEmpty {
@@ -176,6 +179,8 @@ final class Live: ObservableObject {
     @Published var heardInput = false       // the controller (not just the dongle) has sent something
     @Published var karabinerRunning = false
     @Published var tapOn = false
+    @Published var update: (version: String, page: URL)? = nil   // a newer release, if any
+    @Published var updateStatus = ""
     @Published var learning: UUID?       // which Detect button is waiting for a press
     @Published var stick = CGPoint.zero   // -1...1 on each axis, y down
     @Published var speed = 0.0           // pixels per second

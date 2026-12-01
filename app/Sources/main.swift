@@ -51,9 +51,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
 
+        runUpdateCheck(userAsked: false)
+        let daily = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in self?.runUpdateCheck(userAsked: false) }
+        RunLoop.main.add(daily, forMode: .common)
+
         if !live.inputMonitoring || !live.accessibility || UserDefaults.standard.bool(forKey: "showSetup") { showSetup() }
         else if UserDefaults.standard.string(forKey: "startPane") != nil { showSettings() }
     }
+
+    func applicationWillTerminate(_ note: Notification) {
+        engine.releaseCommand()   // never leave ⌘ held down
+    }
+
+    /// Look for a newer release: when asked, or once a day if allowed.
+    @objc func checkForUpdates() { runUpdateCheck(userAsked: true) }
+
+    func runUpdateCheck(userAsked: Bool) {
+        let d = UserDefaults.standard
+        if !userAsked {
+            guard Prefs.shared.checkUpdates,
+                  Date().timeIntervalSince1970 - d.double(forKey: "lastUpdateCheck") > 86_400 else { return }
+        }
+        live.updateStatus = "Checking…"
+        Updates.check { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let newer):
+                d.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
+                self.live.update = newer
+                self.live.updateStatus = newer.map { "Version \($0.version) is available." } ?? "You're up to date."
+            case .failure:
+                self.live.updateStatus = "Couldn't reach GitHub. Try again later."
+            }
+        }
+    }
+
+    @objc private func openUpdate() { NSWorkspace.shared.open(live.update?.page ?? Updates.releasesPage) }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         live.ready ? showSettings() : showSetup()
@@ -84,9 +117,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         menu.addItem(.separator())
         if !live.ready { item(menu, "Finish setup…", #selector(openSetup), key: "") }
+        if let update = live.update {
+            item(menu, "Update Available: \(update.version)…", #selector(openUpdate), key: "")
+        }
         item(menu, "Settings…", #selector(openSettings), key: ",")
         item(menu, "Setup & permissions…", #selector(openSetup), key: "")
         menu.addItem(.separator())
+        item(menu, "Check for Updates…", #selector(checkForUpdates), key: "")
         item(menu, "Quit Proteus Scroll", #selector(NSApplication.terminate(_:)), key: "q").target = NSApp
     }
 

@@ -87,19 +87,21 @@ struct Trigger: Codable, Hashable {
 
 /// What a remapped Proteus button does.
 struct Output: Codable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case mouse, key, layer }
+    enum Kind: String, Codable, CaseIterable { case mouse, key, layer, action }
     var kind: Kind = .mouse
     var button = 1                  // mouse button, 1 = left ... 32
     var key: UInt32 = 0x28          // HID keyboard usage (Return)
     var command = false, option = false, control = false, shift = false
     var layer: UUID?                // "go to layer"
     var momentary = false           // ...only while the button is held
+    var system: SystemAction = .missionControl   // "action"
 
     init(kind: Kind = .mouse, button: Int = 1, key: UInt32 = 0x28, command: Bool = false, option: Bool = false,
-         control: Bool = false, shift: Bool = false, layer: UUID? = nil, momentary: Bool = false) {
+         control: Bool = false, shift: Bool = false, layer: UUID? = nil, momentary: Bool = false,
+         system: SystemAction = .missionControl) {
         self.kind = kind; self.button = button; self.key = key
         self.command = command; self.option = option; self.control = control; self.shift = shift
-        self.layer = layer; self.momentary = momentary
+        self.layer = layer; self.momentary = momentary; self.system = system
     }
 
     // Tolerant decoding, so settings saved by older versions still load.
@@ -114,6 +116,7 @@ struct Output: Codable, Equatable {
         shift = (try? c.decodeIfPresent(Bool.self, forKey: .shift)) ?? false
         layer = try? c.decodeIfPresent(UUID.self, forKey: .layer)
         momentary = (try? c.decodeIfPresent(Bool.self, forKey: .momentary)) ?? false
+        system = (try? c.decodeIfPresent(SystemAction.self, forKey: .system)) ?? .missionControl
     }
 
     static func buttonName(_ n: Int) -> String {
@@ -135,6 +138,8 @@ struct Output: Codable, Equatable {
             return mods + (Trigger.keyNames[key] ?? "Key")
         case .layer:
             return "Go to layer"
+        case .action:
+            return system.title
         }
     }
 }
@@ -148,13 +153,15 @@ struct Remap: Codable, Identifiable, Equatable {
 
 /// What the stick does in a layer.
 enum StickAction: String, Codable, CaseIterable, Identifiable {
-    case pointer, scroll, volume
+    case pointer, scroll, volume, appSwitcher, spaces
     var id: String { rawValue }
     var title: String {
         switch self {
         case .pointer: "Moves the pointer"
         case .scroll: "Scrolls"
         case .volume: "Changes the volume"
+        case .appSwitcher: "Switches apps and windows"
+        case .spaces: "Moves between Spaces"
         }
     }
     var symbol: String {
@@ -162,6 +169,16 @@ enum StickAction: String, Codable, CaseIterable, Identifiable {
         case .pointer: "cursorarrow"
         case .scroll: "arrow.up.and.down"
         case .volume: "speaker.wave.2"
+        case .appSwitcher: "macwindow.on.rectangle"
+        case .spaces: "rectangle.split.3x1"
+        }
+    }
+    /// What pushing the stick does, for the Layers page.
+    var help: String? {
+        switch self {
+        case .appSwitcher: "Flick right or left to step through apps (⌘Tab); let go to pick one. Flick down or up for the next or previous window of the current app (⌘`)."
+        case .spaces: "Flick right or left to change Space. Flick up for Mission Control, down for this app's windows."
+        default: nil
         }
     }
 }

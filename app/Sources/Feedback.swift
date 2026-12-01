@@ -25,6 +25,12 @@ enum MenuIcon {
                 p.move(to: NSPoint(x: 5.8, y: 10.4)); p.line(to: NSPoint(x: 9, y: 13.4)); p.line(to: NSPoint(x: 12.2, y: 10.4))
                 p.move(to: NSPoint(x: 5.8, y: 7.6)); p.line(to: NSPoint(x: 9, y: 4.6)); p.line(to: NSPoint(x: 12.2, y: 7.6))
                 p.stroke()
+            case .appSwitcher:   // two overlapping windows
+                NSBezierPath(rect: NSRect(x: 5, y: 5.5, width: 5.5, height: 4.5)).fill()
+                let back = NSBezierPath(rect: NSRect(x: 7.5, y: 8, width: 5.5, height: 4.5))
+                back.lineWidth = 1.2; back.stroke()
+            case .spaces:   // three panes side by side
+                for x in [4.6, 7.8, 11.0] { NSBezierPath(rect: NSRect(x: x, y: 6.5, width: 2.4, height: 5)).fill() }
             case .volume:   // a small speaker with one wave
                 let body = NSBezierPath()
                 body.move(to: NSPoint(x: 5, y: 7.4)); body.line(to: NSPoint(x: 7, y: 7.4))
