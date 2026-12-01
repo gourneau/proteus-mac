@@ -839,6 +839,28 @@ struct RemapRow: View {
     }
 }
 
+/// A word about Aurora Glass, the developer's menu bar app, which Proteus Mac can use
+/// to flash the layer name.
+struct AuroraGlassPromo: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "sparkles").font(.title3).foregroundStyle(.tint).frame(width: 26)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Aurora Glass").font(.headline)
+                Text(Aurora.path == nil
+                     ? "My menu bar app. Install it and Proteus Mac can flash the layer name on screen with it."
+                     : "Installed. Choose Aurora Glass above to flash the layer name with it.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Link(Aurora.path == nil ? "Get Aurora Glass at auroraglass.app" : "auroraglass.app",
+                     destination: URL(string: "https://auroraglass.app")!)
+                    .font(.callout)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
 struct StatsPane: View {
     @ObservedObject var stats = Stats.shared
     @ObservedObject var prefs = Prefs.shared
@@ -942,10 +964,11 @@ struct IndicatorPane: View {
                     Spacer()
                     Button("Preview") { Feedback.layerChanged(Engine.shared.layer) }.buttonStyle(.glass)
                 }
+                AuroraGlassPromo()
             } header: {
                 Text("On screen")
             } footer: {
-                Text("The menu bar icon always shows the mode: a stick for pointer, arrows for scroll. Aurora Glass is at auroraglass.app.")
+                Text("The menu bar icon always shows the layer: a stick for pointer, arrows for scroll.")
             }
             Section {
                 Toggle("Play a sound when the layer changes", isOn: $prefs.sound)
@@ -1026,6 +1049,9 @@ struct GeneralPane: View {
             }
             Section("About") {
                 LabeledContent("Made by", value: "Joshua Gourneau")
+                LabeledContent("Also from the developer") {
+                    Link("Aurora Glass", destination: URL(string: "https://auroraglass.app")!)
+                }
                 LabeledContent("Source") {
                     Link("github.com/gourneau/proteus-mac", destination: URL(string: "https://github.com/gourneau/proteus-mac")!)
                 }
