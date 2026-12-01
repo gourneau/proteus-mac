@@ -88,7 +88,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    @objc private func openUpdate() { NSWorkspace.shared.open(live.update?.page ?? Updates.releasesPage) }
+    /// Save the new version's zip in Downloads and show it in Finder.
+    @objc func downloadUpdate() {
+        guard let release = live.update else { NSWorkspace.shared.open(Updates.releasesPage); return }
+        live.updateStatus = "Downloading \(release.version)…"
+        Updates.download(release) { [weak self] result in
+            switch result {
+            case .success(let file):
+                self?.live.updateStatus = "Saved to Downloads. Quit Proteus Scroll, open the zip and drag the new app into Applications."
+                NSWorkspace.shared.activateFileViewerSelecting([file])
+            case .failure:
+                self?.live.updateStatus = "Couldn't download it. Opening the release page instead."
+                NSWorkspace.shared.open(release.page)
+            }
+        }
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         live.ready ? showSettings() : showSetup()
@@ -120,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(.separator())
         if !live.ready { item(menu, "Finish setup…", #selector(openSetup), key: "") }
         if let update = live.update {
-            item(menu, "Update Available: \(update.version)…", #selector(openUpdate), key: "")
+            item(menu, "Download Update \(update.version)", #selector(downloadUpdate), key: "")
         }
         item(menu, "Settings…", #selector(openSettings), key: ",")
         item(menu, "Setup & permissions…", #selector(openSetup), key: "")

@@ -507,6 +507,13 @@ struct RemapRow: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                } else if remap.to.kind == .key {
+                    Text(remap.to.name)
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .padding(.horizontal, 10).padding(.vertical, 3)
+                        .background(.fill.tertiary, in: .rect(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.separator))
+                    ShortcutRecorder(output: $remap.to)
                 } else if remap.to.kind == .layer {
                     Picker("", selection: $remap.to.layer) {
                         Text("Choose…").tag(UUID?.none)
@@ -521,21 +528,31 @@ struct RemapRow: View {
                     }
                     .labelsHidden()
                     .fixedSize()
-                } else {
-                    ShortcutRecorder(output: $remap.to)
-                    HStack(spacing: 2) {
-                        Toggle("⌃", isOn: $remap.to.control)
-                        Toggle("⌥", isOn: $remap.to.option)
-                        Toggle("⇧", isOn: $remap.to.shift)
-                        Toggle("⌘", isOn: $remap.to.command)
-                    }
-                    .toggleStyle(.button)
+                }
+            }
+            if remap.to.kind == .key {
+                // Or build it by hand: modifiers, then the key.
+                HStack(spacing: 14) {
+                    Text("or set").foregroundStyle(.secondary)
+                    Toggle("⌃ Control", isOn: $remap.to.control)
+                    Toggle("⌥ Option", isOn: $remap.to.option)
+                    Toggle("⇧ Shift", isOn: $remap.to.shift)
+                    Toggle("⌘ Command", isOn: $remap.to.command)
                     Picker("", selection: $remap.to.key) {
                         ForEach(Trigger.keyChoices, id: \.self) { Text(Trigger.keyNames[$0] ?? "?").tag($0) }
                     }
                     .labelsHidden()
                     .fixedSize()
                 }
+                .toggleStyle(.checkbox)
+                .font(.callout)
+                .padding(.leading, 28)
+            }
+            if remap.to.kind == .action {
+                Text("Uses macOS's standard shortcut for this. If you've changed it in System Settings → Keyboard → Keyboard Shortcuts, set it back or use a Key remap instead.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 28)
             }
             if let from = remap.from, from == prefs.trigger {
                 Label("This is the mode button, so it switches modes instead.", systemImage: "exclamationmark.triangle")
@@ -644,8 +661,10 @@ struct GeneralPane: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     if let update = live.update {
-                        Button("Download \(update.version)") { NSWorkspace.shared.open(update.page) }
+                        Button("Download \(update.version)") { (NSApp.delegate as? AppDelegate)?.downloadUpdate() }
                             .buttonStyle(.glassProminent)
+                            .help("Saves the new version in your Downloads folder")
+                        Link("What's new", destination: update.page)
                     }
                     Button("Check for Updates") { (NSApp.delegate as? AppDelegate)?.runUpdateCheck(userAsked: true) }
                         .buttonStyle(.glass)

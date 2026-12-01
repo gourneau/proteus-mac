@@ -182,7 +182,7 @@ final class Live: ObservableObject {
     @Published var pointerFrozen = false    // the Proteus's pointer is frozen at the source       // the controller (not just the dongle) has sent something
     @Published var karabinerRunning = false
     @Published var tapOn = false
-    @Published var update: (version: String, page: URL)? = nil   // a newer release, if any
+    @Published var update: Updates.Release? = nil   // a newer release, if any
     @Published var updateStatus = ""
     @Published var learning: UUID?       // which Detect button is waiting for a press
     @Published var stick = CGPoint.zero   // -1...1 on each axis, y down

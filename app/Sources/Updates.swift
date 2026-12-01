@@ -14,14 +14,15 @@ enum Updates {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 
-    /// Calls back on the main thread: the newer version and its page, nil if up to date,
-    /// or an error message.
-    static func check(_ done: @escaping (Result<(version: String, page: URL)?, Error>) -> Void) {
+    struct Release { let version: String; let page: URL; let zip: URL? }
+
+    /// Calls back on the main thread: the newer release, nil if up to date, or an error.
+    static func check(_ done: @escaping (Result<Release?, Error>) -> Void) {
         var request = URLRequest(url: api, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("ProteusScroll", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { data, _, error in
-            let result: Result<(version: String, page: URL)?, Error>
+            let result: Result<Release?, Error>
             if let error {
                 result = .failure(error)
             } else if let data,
@@ -29,10 +30,34 @@ enum Updates {
                       let tag = json["tag_name"] as? String {
                 let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
                 let page = (json["html_url"] as? String).flatMap(URL.init(string:)) ?? releasesPage
-                result = .success(isNewer(version, than: current) ? (version, page) : nil)
+                let zip = (json["assets"] as? [[String: Any]])?
+                    .first { ($0["name"] as? String)?.hasSuffix(".zip") == true }
+                    .flatMap { ($0["browser_download_url"] as? String).flatMap(URL.init(string:)) }
+                result = .success(isNewer(version, than: current) ? Release(version: version, page: page, zip: zip) : nil)
             } else {
                 result = .failure(URLError(.cannotParseResponse))
             }
+            DispatchQueue.main.async { done(result) }
+        }.resume()
+    }
+
+    /// Download the release's zip into Downloads; calls back on the main thread with its file.
+    static func download(_ release: Release, _ done: @escaping (Result<URL, Error>) -> Void) {
+        guard let zip = release.zip else { done(.failure(URLError(.fileDoesNotExist))); return }
+        var request = URLRequest(url: zip, timeoutInterval: 120)
+        request.setValue("ProteusScroll", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.downloadTask(with: request) { temp, response, error in
+            let result: Result<URL, Error>
+            if let error { result = .failure(error) }
+            else if let temp, (response as? HTTPURLResponse)?.statusCode == 200 {
+                let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+                let dest = downloads.appendingPathComponent("ProteusScroll-\(release.version).zip")
+                do {
+                    try? FileManager.default.removeItem(at: dest)
+                    try FileManager.default.moveItem(at: temp, to: dest)
+                    result = .success(dest)
+                } catch { result = .failure(error) }
+            } else { result = .failure(URLError(.badServerResponse)) }
             DispatchQueue.main.async { done(result) }
         }.resume()
     }
