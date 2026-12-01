@@ -132,7 +132,19 @@ final class Engine {
     // MARK: Setup
 
     /// Check permissions and connect whatever we're now allowed to. Safe to call often.
+    /// `--args -demo YES`: show everything as set up and connected, with the stick pushed,
+    /// for documentation screenshots. Nothing is read or sent.
+    private let demo = UserDefaults.standard.bool(forKey: "demo")
+
     func refresh() {
+        if demo {
+            live.set(\.inputMonitoring, true); live.set(\.accessibility, true)
+            live.set(\.hidOpen, true); live.set(\.tapOn, true)
+            live.set(\.connected, true); live.set(\.heardInput, true); live.set(\.controllerActive, true)
+            live.set(\.usbProducts, [proteusHIDProduct])
+            live.set(\.stick, CGPoint(x: 0.18, y: -0.72)); live.set(\.speed, 1240); live.set(\.boost, 1.6)
+            return
+        }
         let inputOK = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
         let axOK = AXIsProcessTrusted()
         live.set(\.inputMonitoring, inputOK)
@@ -351,8 +363,9 @@ final class Engine {
         if action != .pointer, prefs.pointerBadge, let here = CGEvent(source: nil)?.location {
             if abs(here.x - badgeAt.x) > 0.5 || abs(here.y - badgeAt.y) > 0.5 {
                 badgeAt = here; pointerMovedAt = now
-                PointerBadge.shared.hide()
-            } else if !PointerBadge.shared.visible, now - pointerMovedAt > 0.25 {
+                if prefs.badgeHidesOnMove { PointerBadge.shared.hide() }
+                else { PointerBadge.shared.show(at: here, action: action) }   // follow the pointer
+            } else if !PointerBadge.shared.visible, now - pointerMovedAt > prefs.badgeReturn {
                 PointerBadge.shared.show(at: here, action: action)
             }
         }
@@ -430,7 +443,7 @@ final class Engine {
     }
 
     private func publishPreview(_ now: Double, _ nx: Double, _ ny: Double, _ speed: Double, _ boost: Double) {
-        guard previewing, now - lastPublish > 1.0 / 30 else { return }
+        guard previewing, !demo, now - lastPublish > 1.0 / 30 else { return }
         lastPublish = now
         live.set(\.stick, CGPoint(x: nx, y: ny)); live.set(\.speed, speed); live.set(\.boost, boost)
     }
@@ -623,7 +636,10 @@ final class Engine {
                 }
                 if prefs.lockPointer {   // a trackpad or mouse: let it move the pointer
                     prevAnchor = anchor; anchor = event.location; anchorSetAt = now
-                    updateBadge()
+                }
+                if prefs.pointerBadge, prefs.badgeHidesOnMove {   // out of the way at once
+                    pointerMovedAt = now
+                    PointerBadge.shared.hide()
                 }
             }
             if type == .mouseMoved, let b = heldOutputButtons.last {    // a remapped click is held: drag

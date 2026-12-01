@@ -53,7 +53,9 @@ final class Prefs: ObservableObject {
         "volumeRate": 40.0,      // percent of the range per second at full tilt
         "blockUnmapped": true,   // swallow Proteus keys that aren't remapped (no stray typing or beeps)
         "lockPointer": true,     // keep the pointer still in scroll and volume layers
-        "pointerBadge": false,   // a small scroll badge next to the locked pointer
+        "pointerBadge": true,    // a small scroll badge next to the locked pointer
+        "badgeHidesOnMove": true,  // hide it while another mouse moves the pointer
+        "badgeReturn": 1.0,      // s the pointer must be still before the badge comes back
         "hidePointer": false,    // hide the pointer in stick layers
         "yieldAfter": 0.04,      // s: other mice take over once the stick has been still this long
         "smoothing": 0.06,       // seconds to ease scroll speed changes
@@ -108,6 +110,8 @@ final class Prefs: ObservableObject {
     @Published var hidePointer: Bool {
         didSet { guard !loading else { return }; d.set(hidePointer, forKey: "hidePointer"); Engine.shared.updateFreeze() }
     }
+    @Published var badgeHidesOnMove: Bool { didSet { guard !loading else { return }; d.set(badgeHidesOnMove, forKey: "badgeHidesOnMove") } }
+    @Published var badgeReturn: Double { didSet { guard !loading else { return }; d.set(badgeReturn, forKey: "badgeReturn") } }
     @Published var pointerBadge: Bool { didSet { guard !loading else { return }; d.set(pointerBadge, forKey: "pointerBadge") } }
     @Published var sound: Bool { didSet { guard !loading else { return }; d.set(sound, forKey: "sound") } }
     @Published var soundVolume: Double { didSet { guard !loading else { return }; d.set(soundVolume, forKey: "soundVolume") } }
@@ -117,7 +121,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = false; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeHidesOnMove = true; badgeReturn = 1; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
         load()
     }
 
@@ -166,6 +170,8 @@ final class Prefs: ObservableObject {
         glide = d.bool(forKey: "glide")
         glideLength = d.double(forKey: "glideLength")
         pointerBadge = d.bool(forKey: "pointerBadge")
+        badgeHidesOnMove = d.bool(forKey: "badgeHidesOnMove")
+        badgeReturn = d.double(forKey: "badgeReturn")
         hidePointer = d.bool(forKey: "hidePointer")
         yieldAfter = d.double(forKey: "yieldAfter")
         sound = d.bool(forKey: "sound")
@@ -177,15 +183,64 @@ final class Prefs: ObservableObject {
             layers = [Layer(name: "Pointer", stick: .pointer, sound: d.string(forKey: "soundPointer") ?? "Pop"),
                       Layer(name: old == .volume ? "Volume" : "Scroll", stick: old,
                             sound: d.string(forKey: "soundScroll") ?? "Tink")]
+            // Save them now, so their IDs stay the same (a layer's own button points at its ID).
+            if let data = try? JSONEncoder().encode(layers) { d.set(data, forKey: "layers") }
         }
         soundVolume = d.double(forKey: "soundVolume")
     }
 
     /// Restore everything except the learned stick range.
-    func reset() {
-        for key in Self.factory.keys where key != "stickMax" { d.removeObject(forKey: key) }
+    /// Everything back to how a fresh install starts: settings, layers, remaps,
+    /// the switch button and the learned stick range.
+    func resetToFactory() {
+        let all = Array(Self.factory.keys) + ["layers", "remaps", "triggerChosen", "toggleKey", "stickAction",
+                                              "soundScroll", "soundPointer", "trackpadStyle", "aurora", "reverse"]
+        for key in all { d.removeObject(forKey: key) }
         load()
     }
+
+    // MARK: Sharing settings
+
+    /// Settings as JSON, to save and share. Leaves out the stick range, which
+    /// belongs to one controller.
+    func exportData() -> Data? {
+        var settings: [String: Any] = [:]
+        for key in Self.factory.keys where key != "stickMax" {
+            if let value = d.object(forKey: key) { settings[key] = value }
+        }
+        var file: [String: Any] = ["app": "Proteus Mac", "format": 1, "settings": settings]
+        for (key, value) in [("layers", try? JSONEncoder().encode(layers)), ("remaps", try? JSONEncoder().encode(remaps))] {
+            if let value, let json = try? JSONSerialization.jsonObject(with: value) { file[key] = json }
+        }
+        return try? JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys])
+    }
+
+    /// Load settings exported from Proteus Mac. Returns false if the file isn't one.
+    func importData(_ data: Data) -> Bool {
+        guard let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              file["app"] as? String == "Proteus Mac" else { return false }
+        if let settings = file["settings"] as? [String: Any] {
+            for (key, value) in settings where Self.factory[key] != nil && key != "stickMax" {
+                // Only take values of the right kind.
+                let expected = Self.factory[key]!
+                if (expected is String && value is String) || (expected is NSNumber && value is NSNumber) {
+                    d.set(value, forKey: key)
+                }
+            }
+        }
+        for key in ["layers", "remaps"] {
+            if let json = file[key], let raw = try? JSONSerialization.data(withJSONObject: json) {
+                let valid = key == "layers" ? (try? JSONDecoder().decode([Layer].self, from: raw)).map { !$0.isEmpty } ?? false
+                                            : (try? JSONDecoder().decode([Remap].self, from: raw)) != nil
+                if valid { d.set(raw, forKey: key) }
+            }
+        }
+        if settings(file)?["triggerUsage"] != nil { d.set(true, forKey: "triggerChosen") }
+        load()
+        return true
+    }
+
+    private func settings(_ file: [String: Any]) -> [String: Any]? { file["settings"] as? [String: Any] }
 }
 
 /// What the app is doing right now, for the menu bar icon and the windows.

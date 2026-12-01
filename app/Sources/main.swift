@@ -139,7 +139,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if settingsWindow == nil {
             let w = window("Proteus Mac Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
                            resizable: true)
-            w.setContentSize(NSSize(width: 900, height: 640))
+            // Tall enough for the whole Overview without scrolling, but never taller than the screen.
+            let visible = Screens.underPointer()?.visibleFrame.height ?? 900
+            w.setContentSize(NSSize(width: 900, height: min(820, visible - 50)))
             w.contentMinSize = NSSize(width: 760, height: 520)
             w.toolbarStyle = .unified
             settingsWindow = w

@@ -214,6 +214,50 @@ struct ConnectionCard: View {
     }
 }
 
+/// Export, import and factory reset, with the panels and confirmations they need.
+enum SettingsFile {
+    static func export() {
+        guard let data = Prefs.shared.exportData() else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "Proteus Mac Settings.json"
+        panel.message = "Save your Proteus Mac setup to share or keep."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try data.write(to: url) } catch { alert("Couldn't save the file.", error.localizedDescription) }
+    }
+
+    static func importFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.message = "Choose a Proteus Mac settings file. It replaces your current setup."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let data = try? Data(contentsOf: url), Prefs.shared.importData(data) else {
+            alert("That isn't a Proteus Mac settings file.", "Export one from Settings → General.")
+            return
+        }
+        Engine.shared.layersEdited()
+    }
+
+    static func confirmReset() {
+        let a = NSAlert()
+        a.messageText = "Reset everything to factory settings?"
+        a.informativeText = "Your layers, button remaps, switch button and all other settings go back to how a fresh install starts. Export first if you want to keep them."
+        a.addButton(withTitle: "Reset")
+        a.addButton(withTitle: "Cancel")
+        a.buttons.first?.hasDestructiveAction = true
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        Prefs.shared.resetToFactory()
+        Engine.shared.layersEdited()
+    }
+
+    private static func alert(_ title: String, _ detail: String) {
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = detail
+        a.runModal()
+    }
+}
+
 /// The update flow: version, check, download with progress, install and relaunch.
 struct UpdatesView: View {
     @ObservedObject var updater = Updater.shared
@@ -376,7 +420,14 @@ struct ScrollingPane: View {
             Section {
                 Toggle("Keep the pointer still while scrolling", isOn: $prefs.lockPointer)
                 Toggle("Show a scroll badge next to the pointer", isOn: $prefs.pointerBadge)
-                    .disabled(!prefs.lockPointer)
+                if prefs.pointerBadge {
+                    Toggle("Hide the badge while the pointer moves", isOn: $prefs.badgeHidesOnMove)
+                    if prefs.badgeHidesOnMove {
+                        SliderRow(title: "Bring it back once the pointer is still for", value: $prefs.badgeReturn, range: 0.1...3) {
+                            String(format: "%.1f s", $0)
+                        }
+                    }
+                }
                 Toggle("Hide the pointer while scrolling", isOn: $prefs.hidePointer)
                 SliderRow(title: "Other mice take over after the stick rests", value: $prefs.yieldAfter, range: 0.015...0.3) {
                     "\(Int(($0 * 1000).rounded())) ms"
@@ -824,11 +875,20 @@ struct GeneralPane: View {
             }
             Section {
                 HStack {
-                    Text("Put every setting except the stick range back to how it started.")
+                    Text("Save your setup to a file to keep or share, or load one someone shared.")
                         .font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Restore Defaults") { prefs.reset() }
+                    Button("Export…") { SettingsFile.export() }.buttonStyle(.glass)
+                    Button("Import…") { SettingsFile.importFile() }.buttonStyle(.glass)
                 }
+                HStack {
+                    Text("Start over with everything as it was on a fresh install.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Reset to Factory Settings…", role: .destructive) { SettingsFile.confirmReset() }
+                }
+            } header: {
+                Text("Your settings")
             }
             Section {
                 UpdatesView()

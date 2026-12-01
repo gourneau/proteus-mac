@@ -44,6 +44,7 @@ flowchart LR
 - **Button remaps.** Remap any Proteus button to a mouse click (buttons 1–32), a key or shortcut (click **Record** and press it, for example ⌃⌘D), a system **action** (Mission Control, App Exposé, Show Desktop, next or previous Space, last app, next window), or **go to layer** (switch or hold), either on every layer or on a single layer. Held clicks drag, and quick presses double-click. Only the Proteus's presses change; your regular keyboard and mouse keep working normally.
 - **Layer indicators.** The menu bar icon shows the current stick action (and the menu lets you switch layers directly). Optionally flash layer changes with [Aurora Glass](https://auroraglass.app) or a Liquid Glass pop-up. Sounds are off by default, with a configurable sound per layer.
 - **Updates.** Settings → General shows the version, checks GitHub Releases (once a day, or on demand), downloads a new version with a progress bar, and installs and relaunches it after checking it's signed by the same developer. The menu shows when an update is available.
+- **Share your setup.** Settings → General can export your settings, layers and remaps to a file and import one someone shared, or reset everything to factory settings.
 - **Multi-display support.** Scrolling goes to the window under the pointer, the pop-up appears on the active display, and app windows move back onto a screen if a display is unplugged.
 
 ![Proteus Mac Layers settings](docs/settings-layers.png)
