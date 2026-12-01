@@ -32,7 +32,12 @@ final class Engine {
 
     private var manager: IOHIDManager?
     private var tap: CFMachPort?
-    private var devices = 0 { didSet { live.set(\.connected, devices > 0) } }
+    private var devices = 0 {
+        didSet {
+            live.set(\.connected, devices > 0)
+            if devices == 0 { live.set(\.heardInput, false) }
+        }
+    }
 
     /// Called on the main thread whenever the layer changes.
     var onLayerChange: ((Layer) -> Void)?
@@ -91,6 +96,9 @@ final class Engine {
         let inputOK = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
         let axOK = AXIsProcessTrusted()
         live.set(\.inputMonitoring, inputOK)
+        live.set(\.karabinerRunning, NSWorkspace.shared.runningApplications.contains {
+            $0.bundleIdentifier?.hasPrefix("org.pqrs.Karabiner") == true
+        })
         live.set(\.accessibility, axOK)
         if manager == nil, inputOK { openHID() }
         if tap == nil, axOK { installTap() }
@@ -144,6 +152,7 @@ final class Engine {
         let page = IOHIDElementGetUsagePage(element), usage = IOHIDElementGetUsage(element)
         let v = IOHIDValueGetIntegerValue(value)
         let now = CACurrentMediaTime()
+        if v != 0, !live.heardInput { live.set(\.heardInput, true) }   // the controller is on
 
         if page == 0x07 || page == 0x09 {   // a key or a mouse button
             guard Trigger.usable(page: page, usage: usage) else { return }

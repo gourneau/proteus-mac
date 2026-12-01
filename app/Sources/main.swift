@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
 
-        if !live.inputMonitoring || !live.accessibility { showSetup() }
+        if !live.inputMonitoring || !live.accessibility || UserDefaults.standard.bool(forKey: "showSetup") { showSetup() }
         else if UserDefaults.standard.string(forKey: "startPane") != nil { showSettings() }
     }
 
@@ -118,8 +118,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func showSetup() {
         if setupWindow == nil {
-            setupWindow = window("Proteus Scroll Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() }),
-                                 resizable: true)
+            let w = window("Proteus Scroll Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() }),
+                           resizable: true)
+            // Big enough to show all three steps at once, but never taller than the screen.
+            let visible = Screens.underPointer()?.visibleFrame.height ?? 900
+            w.setContentSize(NSSize(width: 700, height: min(860, visible - 60)))
+            w.contentMinSize = NSSize(width: 600, height: 480)
+            setupWindow = w
         }
         present(setupWindow!)
     }
@@ -127,6 +132,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func window<V: View>(_ title: String, _ view: V, resizable: Bool) -> NSWindow {
         let host = NSHostingController(rootView: view)
         host.sceneBridgingOptions = [.title, .toolbars]
+        // We size the window ourselves; otherwise SwiftUI resizes it after it's been
+        // centered, which leaves it small and off-center.
+        host.sizingOptions = []
         let w = NSWindow(contentViewController: host)
         w.title = title
         w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]

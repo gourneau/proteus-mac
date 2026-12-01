@@ -148,6 +148,8 @@ final class Live: ObservableObject {
     @Published var inputMonitoring = false
     @Published var accessibility = false
     @Published var hidOpen = false
+    @Published var heardInput = false       // the controller (not just the dongle) has sent something
+    @Published var karabinerRunning = false
     @Published var tapOn = false
     @Published var learning: UUID?       // which Detect button is waiting for a press
     @Published var stick = CGPoint.zero   // -1...1 on each axis, y down

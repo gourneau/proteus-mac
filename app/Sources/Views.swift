@@ -640,7 +640,7 @@ struct SetupView: View {
     var close: () -> Void
 
     var body: some View {
-        let allDone = live.ready && live.connected
+        let allDone = live.ready && live.connected && live.heardInput
         ScrollView {
         VStack(spacing: 22) {
             VStack(spacing: 8) {
@@ -659,11 +659,13 @@ struct SetupView: View {
                         Button("Restart Proteus Scroll") { AppDelegate.relaunch() }.buttonStyle(.glassProminent)
                     } else {
                         Button("Open Input Monitoring Settings") {
+                            // Ask first: that's what adds the app to the list. Open Settings a
+                            // moment later, once the list has caught up.
                             IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
-                            openPrivacy("Privacy_ListenEvent")
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { openPrivacy("Privacy_ListenEvent") }
                         }
                         .buttonStyle(.glassProminent)
-                        Text("Turn on Proteus Scroll in the list.").font(.callout).foregroundStyle(.secondary)
+                        NotInListHelp()
                     }
                 }
 
@@ -674,18 +676,26 @@ struct SetupView: View {
                         openPrivacy("Privacy_Accessibility")
                     }
                     .buttonStyle(.glassProminent)
-                    Text("Turn on Proteus Scroll in the list. If it isn't there, click + and choose it from Applications.")
-                        .font(.callout).foregroundStyle(.secondary)
+                    NotInListHelp()
                 }
 
-                Step(number: 3, done: live.connected, title: "Connect the Proteus in HID mode",
-                     detail: "In the Proteus app, switch to HID mode, set the stick to mouse and the mode button to \(prefs.trigger.name) (or pick another one later with Detect in Settings → Mode). Configure it over the charger cable; use it through the dongle.") {
-                    Button("Open the Proteus App") {
+                Step(number: 3, done: live.connected && live.heardInput, title: "Connect the Proteus",
+                     detail: "The Proteus needs to be in HID mode, with the stick set to mouse. You set that in Byowave's configurator, over the charger cable.") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        StatusLine(ok: live.connected, text: live.connected ? "Dongle plugged in" : "Plug the USB dongle into this Mac")
+                        StatusLine(ok: live.heardInput, text: live.heardInput ? "Controller on and responding"
+                                   : live.connected ? "Turn the controller on and press any button" : "Then turn the controller on")
+                    }
+                    if live.karabinerRunning {
+                        Label("Karabiner-Elements is running. If it's set to modify the Proteus, it hides the Proteus from this app: turn off “Modify events” for it in Karabiner → Devices.",
+                              systemImage: "exclamationmark.triangle")
+                            .font(.callout).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button("Open Byowave's Configurator") {
                         NSWorkspace.shared.open(URL(string: "https://proteusapp.byowave.com/proteus")!)
                     }
                     .buttonStyle(.glass)
-                    Text("Using Karabiner-Elements too? Turn off “Modify events” for the Proteus in Karabiner → Devices, or it hides the Proteus from this app.")
-                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
 
@@ -706,16 +716,42 @@ struct SetupView: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(28)
+        .padding(32)
+        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
         }
-        .frame(width: 580)
-        .frame(minHeight: 360, idealHeight: 740)
         .animation(.smooth, value: live.ready)
         .animation(.smooth, value: live.connected)
     }
 
     func openPrivacy(_ pane: String) {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
+    }
+}
+
+/// A green check or an empty circle, with a line of text.
+struct StatusLine: View {
+    let ok: Bool
+    let text: String
+    var body: some View {
+        Label(text, systemImage: ok ? "checkmark.circle.fill" : "circle.dotted")
+            .foregroundStyle(ok ? Color.green : .secondary)
+    }
+}
+
+/// When the app isn't in a Privacy list yet: add it with + or by dragging it in.
+struct NotInListHelp: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Turn on Proteus Scroll in the list. Not there? Click + and choose it, or drag it in from Finder:")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Show Proteus Scroll in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+        }
     }
 }
 
