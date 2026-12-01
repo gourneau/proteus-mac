@@ -9,9 +9,11 @@ in the box (mine are the Neonpixels set) ask you to join in. There's no
 "correct" shape, and that feeling of being invited to tinker runs through the
 whole product, from the hardware to the software.
 
-I don't game with mine. I turned it into a one-handed helper for my Mac, and
-then built a small app to take it further. Here's what makes it special, and
-what I did with it.
+It's sold as a gaming controller, and it's a great one. But it's so much more
+than that. I don't game with mine at all: it's a one-handed mouse and keyboard
+for my Mac. And I set it all up **from a Mac, in a web browser**. No Windows
+PC, no drivers, nothing to install. Here's what makes it special, and what I
+did with it.
 
 <!-- Add a photo of your own Proteus here:
 ![My Proteus Builder](docs/my-proteus.jpg) -->
@@ -25,13 +27,19 @@ one-handed kit:
 - **An analog cube** looks the same, with a thumbstick on one face.
 - **Attachments** press onto any free face: ABXY buttons, a d-pad and menu
   buttons. A light magnet holds each one while you line it up.
-- **A 3D-printed shell** keeps it steady on a desk, and the art caps cover the
-  open faces.
+- **A left-handed 3D-printed shell** holds it steady on a desk, and the art
+  caps cover the open faces.
 
 The cubes lock together at 16 angles, and you can rebuild while it's still on.
 Move the stick and buttons to wherever your fingers land. Byowave even
 publishes 3D-printable files, so people make their own shells and stick caps.
 The bigger Controller Kit has enough pieces for a full two-handed controller.
+
+Some people knock the Builder because its shell is 3D-printed. I think that's
+part of the charm. It's one take on a shape, made the way the whole thing was
+prototyped, and it reads as another invitation: here's a starting point, now
+make your own. I don't even use mine. And the parts that matter, the cubes,
+stick and buttons, feel solid and well made.
 
 It started with one hand. Co-founder Eibhlin O'Riordan has Ehlers-Danlos
 syndrome, which made standard controllers hard to use one-handed. Her friend
@@ -41,24 +49,35 @@ right that mine became a one-handed tool too.
 
 ## The configurator is a joy
 
-![The Proteus configurator](docs/configurator-start.png)
+![A build rendered by the Proteus configurator](docs/configurator-render.png)
 
-Byowave's configurator runs in the browser (Chrome or Edge), so there's
-nothing to install, and it works the same on Mac, Windows and Linux. Plug in
-the controller and it shows a live 3D model of whatever you built. Every
-button and stick is yours to remap, you can set which way is "up" for a stick
-that's facing sideways, add a shift layer, record macros and change the LED
-color. It's tasteful and fast, and it carries the same invitation as the
-hardware: the shape is only a starting point.
+Byowave's configurator runs in Chrome, on a Mac as happily as anywhere else.
+Plug in the controller over its charger cable and it shows a live, animated 3D
+model of whatever you built. Every button and stick is yours to remap. You can
+set which way is "up" for a stick that's facing sideways, add a shift layer,
+record macros, change the LED color and update the firmware.
 
-<!-- Add a screenshot of the configurator showing your build:
+![The configurator's welcome screen](docs/configurator-start.png)
+
+You can tell this thing was crafted with love, from the hardware to the
+software. Byowave is a small company, but nothing about it feels small: the 3D
+models, the smooth animations, the little details. It carries the same
+invitation as the hardware. The shape is only a starting point.
+
+![The configurator's settings](docs/configurator-settings.png)
+
+*Images: Byowave. For a full look at the configurator, see
+[Jacek Fedoryński's write-up](https://blog.jfedor.org/2026/02/byowave-proteus-controller.html).*
+
+<!-- Swap in your own screenshot when the controller's connected:
 ![My build in the configurator](docs/configurator-build.png) -->
 
 Two things make it great for everyday use:
 
 - **HID mode.** Flip it on and the Proteus becomes a plain keyboard and mouse.
   The mapping lives on the controller, so it works on any computer, with no
-  drivers.
+  drivers. With just the configurator, you can turn it into a one-handed mouse
+  and keyboard that goes anywhere.
 - **It keeps getting better.** A recent firmware update made input up to
   [7× faster](https://byowave.com/blogs/community/proteus-controller-firmware-update-up-to-7x-faster-input-response)
   (about 10 ms on average). For a mouse, that's the difference between a
@@ -87,7 +106,9 @@ A normal loop: point at a text box, click, press the dictation button, say
 what I want, press Down to send. Then switch to scrolling and read the reply.
 A whole conversation with one hand and my voice.
 
-There are two ways to get this on a Mac, and both are in
+Most of that comes straight from the configurator. For the rest (scrolling,
+layers, clicks on any button) I wanted even more room to remix, so there are
+two ways to add it on a Mac, both in
 **[my repo](https://github.com/gourneau/proteus-mac)**.
 
 ### Option 1: Proteus Scroll, my free app
