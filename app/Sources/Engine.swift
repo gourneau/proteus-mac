@@ -16,6 +16,7 @@
 // builds up while the stick is held at full tilt.
 
 import AppKit
+import IOKit
 import IOKit.hid
 
 let byowaveVendor = 0x366C
@@ -112,7 +113,7 @@ final class Engine {
     // it back where it was. Motion while the stick is idle (a trackpad) moves it.
     private var anchor = CGPoint.zero, prevAnchor = CGPoint.zero, anchorSetAt = 0.0
     private var lastActivity = -100.0   // last time the Proteus sent anything
-    private var badgeAt = CGPoint(x: -1, y: -1)
+    private var badgeAt = CGPoint(x: -1, y: -1), pointerMovedAt = 0.0
 
     // The Proteus's mouse interfaces (when separate from its keyboard), and the ones
     // we're holding exclusively right now.
@@ -124,7 +125,9 @@ final class Engine {
     private var stepKey: (horizontal: Bool, dir: Int)?
     private var stepArmed = true, nextRepeat = 0.0
     private var commandHeld = false, lastStep = 0.0
-    private let stickActive = 0.3   // s: motion this soon after Proteus motion is the Proteus's
+    /// Motion this soon after the stick moved is the stick's; anything later is another
+    /// mouse or trackpad, which then moves the pointer right away (setting: "Other mice").
+    private var stickActive: Double { max(0.015, prefs.yieldAfter) }
 
     // MARK: Setup
 
@@ -133,6 +136,8 @@ final class Engine {
         let inputOK = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
         let axOK = AXIsProcessTrusted()
         live.set(\.inputMonitoring, inputOK)
+        live.set(\.usbProducts, Engine.byowaveUSBProducts())
+        live.set(\.controllerActive, CACurrentMediaTime() - lastActivity < 60)
         live.set(\.karabinerRunning, NSWorkspace.shared.runningApplications.contains {
             $0.bundleIdentifier?.hasPrefix("org.pqrs.Karabiner") == true
         })
@@ -341,11 +346,15 @@ final class Engine {
         let dt = min(0.05, now - lastTick)
         lastTick = now
         if action != .pointer, prefs.lockPointer, now - lastMove < stickActive { holdPointer() }
-        // The badge follows wherever the pointer really is.
-        if action != .pointer, prefs.pointerBadge, let here = CGEvent(source: nil)?.location,
-           abs(here.x - badgeAt.x) > 0.5 || abs(here.y - badgeAt.y) > 0.5 {
-            badgeAt = here
-            PointerBadge.shared.show(at: here, action: action)
+        // The badge steps aside while another mouse moves the pointer, and pops back
+        // next to it once the pointer has been still for a moment.
+        if action != .pointer, prefs.pointerBadge, let here = CGEvent(source: nil)?.location {
+            if abs(here.x - badgeAt.x) > 0.5 || abs(here.y - badgeAt.y) > 0.5 {
+                badgeAt = here; pointerMovedAt = now
+                PointerBadge.shared.hide()
+            } else if !PointerBadge.shared.visible, now - pointerMovedAt > 0.25 {
+                PointerBadge.shared.show(at: here, action: action)
+            }
         }
         // ⌘Tab: once the stick has rested a moment, let go of ⌘ to pick the app.
         if commandHeld, now - lastStep > 0.45, now - lastMove > 0.15 { releaseCommand() }
@@ -499,6 +508,25 @@ final class Engine {
         releasePointer()
         if warping { WarpSuppression.release(); warping = false }
         PointerVisibility.show()
+    }
+
+    /// Product IDs of the Byowave devices on USB: 6 dongle in HID mode, 5 dongle in
+    /// Xbox (GIP) mode, 2 charger cable. Works even when there's no HID device to open.
+    static func byowaveUSBProducts() -> Set<Int> {
+        var found = Set<Int>()
+        let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary
+        match["idVendor"] = byowaveVendor
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, match, &iterator) == KERN_SUCCESS else { return found }
+        defer { IOObjectRelease(iterator) }
+        while true {
+            let service = IOIteratorNext(iterator)
+            guard service != 0 else { break }
+            if let pid = IORegistryEntryCreateCFProperty(service, "idProduct" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? Int { found.insert(pid) }
+            IOObjectRelease(service)
+        }
+        return found
     }
 
     /// A mouse that isn't also a keyboard: macOS lets a normal app seize those.

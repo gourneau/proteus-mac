@@ -42,17 +42,20 @@ enum Pane: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     var openSetup: () -> Void
     // `open -a "Proteus Mac" --args -startPane buttons` opens a page directly (handy for screenshots).
-    @State private var pane: Pane? = Pane(rawValue: UserDefaults.standard.string(forKey: "startPane") ?? "") ?? .overview
+    @ObservedObject private var live = Live.shared
+    private var pane: Binding<Pane?> {
+        Binding(get: { Pane(rawValue: live.pane) ?? .overview }, set: { live.pane = ($0 ?? .overview).rawValue })
+    }
 
     var body: some View {
         NavigationSplitView {
-            List(Pane.allCases, selection: $pane) { p in
+            List(Pane.allCases, selection: pane) { p in
                 Label(p.title, systemImage: p.symbol).tag(p)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
         } detail: {
             Group {
-                switch pane ?? .overview {
+                switch pane.wrappedValue ?? .overview {
                 case .overview: OverviewPane(openSetup: openSetup)
                 case .scrolling: ScrollingPane()
                 case .acceleration: AccelerationPane()
@@ -62,7 +65,7 @@ struct SettingsView: View {
                 case .general: GeneralPane(openSetup: openSetup)
                 }
             }
-            .navigationTitle((pane ?? .overview).title)
+            .navigationTitle((pane.wrappedValue ?? .overview).title)
             // Pages only scroll up and down, and don't rubber-band when they fit.
             .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
         }
@@ -100,6 +103,8 @@ struct OverviewPane: View {
                     SwitchHint(trigger: prefs.trigger, behavior: prefs.behavior)
                         .padding(.top, 4)
                 }
+
+                ConnectionCard(openSetup: openSetup)
 
                 HStack(spacing: 32) {
                     StickPreview(point: live.stick, deadZone: prefs.deadZone,
@@ -146,6 +151,150 @@ struct OverviewPane: View {
             .padding(32)
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// What's plugged in and working: dongle (and its mode), controller, cable, permissions.
+struct ConnectionCard: View {
+    @ObservedObject var live = Live.shared
+    var openSetup: () -> Void
+
+    var body: some View {
+        let usb = live.usbProducts
+        let dongleHID = live.connected || usb.contains(proteusHIDProduct)
+        VStack(alignment: .leading, spacing: 8) {
+            if dongleHID {
+                Row(state: .ok, text: "Dongle plugged in, in HID mode")
+            } else if usb.contains(0x0005) {
+                Row(state: .warn, text: "Dongle is in controller (Xbox) mode. Switch it to HID in Byowave's configurator.")
+            } else {
+                Row(state: .off, text: "Dongle not plugged in")
+            }
+            if live.heardInput && live.controllerActive {
+                Row(state: .ok, text: "Controller on and responding")
+            } else if live.heardInput {
+                Row(state: .off, text: "Controller quiet for a while (asleep?). Press any button to wake it.")
+            } else if dongleHID {
+                Row(state: .warn, text: "Controller off or asleep. Turn it on and press any button.")
+            } else {
+                Row(state: .off, text: "Controller: waiting for the dongle")
+            }
+            if usb.contains(0x0002) {
+                Row(state: .info, text: "Charger cable connected (used by Byowave's configurator)")
+            }
+            if !live.ready {
+                HStack {
+                    Row(state: .warn, text: "Permissions needed")
+                    Button("Finish Setup…", action: openSetup).buttonStyle(.glass).controlSize(.small)
+                }
+            }
+        }
+        .font(.callout)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.fill.quinary, in: .rect(cornerRadius: 16))
+    }
+
+    enum State { case ok, warn, off, info }
+
+    struct Row: View {
+        let state: State
+        let text: String
+        var body: some View {
+            let (symbol, color): (String, Color) = switch state {
+            case .ok: ("checkmark.circle.fill", .green)
+            case .warn: ("exclamationmark.circle.fill", .orange)
+            case .off: ("circle.dotted", .secondary)
+            case .info: ("info.circle.fill", .blue)
+            }
+            Label { Text(text).fixedSize(horizontal: false, vertical: true) } icon: {
+                Image(systemName: symbol).foregroundStyle(color)
+            }
+        }
+    }
+}
+
+/// The update flow: version, check, download with progress, install and relaunch.
+struct UpdatesView: View {
+    @ObservedObject var updater = Updater.shared
+
+    var body: some View {
+        LabeledContent("Installed", value: Updates.current)
+        switch updater.state {
+        case .idle, .upToDate, .checking, .failed:
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(statusText).foregroundStyle(failed ? Color.orange : .secondary)
+                    if let date = updater.lastChecked {
+                        Text("Last checked \(date.formatted(.relative(presentation: .named)))")
+                            .font(.caption).foregroundStyle(.tertiary)
+                    }
+                }
+                Spacer()
+                if case .checking = updater.state { ProgressView().controlSize(.small) }
+                Button("Check Now") { updater.check(userAsked: true) }
+                    .buttonStyle(.glass)
+                    .disabled(updater.state == .checking)
+            }
+        case .available(let release):
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Version \(release.version) is available").font(.headline)
+                    Link("What's new", destination: release.page).font(.callout)
+                }
+                Spacer()
+                if release.zip != nil {
+                    Button("Download") { updater.download() }.buttonStyle(.glassProminent)
+                } else {
+                    Button("Open Release Page") { NSWorkspace.shared.open(release.page) }.buttonStyle(.glass)
+                }
+            }
+        case .downloading(let release, let received, let total):
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Downloading \(release.version)…")
+                    Spacer()
+                    Button("Cancel") { updater.cancel() }.buttonStyle(.glass).controlSize(.small)
+                }
+                ProgressView(value: total > 0 ? Double(received) / Double(total) : nil)
+                Text(total > 0 ? "\(megabytes(received)) of \(megabytes(total))" : megabytes(received))
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+        case .downloaded(let release, let zip):
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Version \(release.version) is downloaded to your Downloads folder.", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                if let error = updater.lastError {
+                    Text(error).font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([zip]) }.buttonStyle(.glass)
+                    Spacer()
+                    if updater.canInstallInPlace {
+                        Button("Install and Relaunch") { updater.installAndRelaunch() }.buttonStyle(.glassProminent)
+                    }
+                }
+                if !updater.canInstallInPlace {
+                    Text("To install: quit Proteus Mac, open the zip, and drag the new app into Applications.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        case .installing:
+            HStack { ProgressView().controlSize(.small); Text("Installing…") }
+        }
+    }
+
+    private var failed: Bool { if case .failed = updater.state { true } else { false } }
+    private var statusText: String {
+        switch updater.state {
+        case .checking: "Checking GitHub for updates…"
+        case .upToDate: "You're up to date."
+        case .failed(let message): message
+        default: "Updates come from GitHub Releases."
+        }
+    }
+    private func megabytes(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }
 
@@ -229,6 +378,10 @@ struct ScrollingPane: View {
                 Toggle("Show a scroll badge next to the pointer", isOn: $prefs.pointerBadge)
                     .disabled(!prefs.lockPointer)
                 Toggle("Hide the pointer while scrolling", isOn: $prefs.hidePointer)
+                SliderRow(title: "Other mice take over after the stick rests", value: $prefs.yieldAfter, range: 0.015...0.3) {
+                    "\(Int(($0 * 1000).rounded())) ms"
+                }
+                .disabled(!prefs.lockPointer)
             } header: {
                 Text("Pointer")
             } footer: {
@@ -428,11 +581,14 @@ struct DetectButton: View {
     var body: some View {
         let waiting = live.learning == id
         HStack(spacing: 10) {
-            Text(waiting ? "Press a Proteus button…" : current?.name ?? "Not set")
+            Text(waiting ? "Press a button…" : current?.name ?? "Not set")
                 .foregroundStyle(waiting ? Color.orange : current == nil ? .secondary : .primary)
-                .monospacedDigit()
-            Button(waiting ? "Cancel" : "Detect…") {
+                .lineLimit(1)
+                .frame(width: 120, alignment: .trailing)   // fixed, so nothing shifts while waiting
+            Button {
                 if waiting { Engine.shared.cancelLearning() } else { Engine.shared.learn(id: id) { onDetect($0) } }
+            } label: {
+                Text(waiting ? "Cancel" : "Detect…").frame(width: 58)
             }
             .buttonStyle(.glass)
             .disabled(!live.ready || !live.connected)
@@ -589,7 +745,7 @@ struct IndicatorPane: View {
     var body: some View {
         Form {
             Section {
-                Picker("Show the mode with", selection: $prefs.indicator) {
+                Picker("Show the layer with", selection: $prefs.indicator) {
                     ForEach(Indicator.allCases) { option in
                         Text(option.title).tag(option)
                             .disabled(option == .aurora && Aurora.path == nil)
@@ -675,20 +831,7 @@ struct GeneralPane: View {
                 }
             }
             Section {
-                LabeledContent("Version", value: Updates.current)
-                HStack {
-                    Text(live.updateStatus.isEmpty ? "Updates come from GitHub Releases." : live.updateStatus)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if let update = live.update {
-                        Button("Download \(update.version)") { (NSApp.delegate as? AppDelegate)?.downloadUpdate() }
-                            .buttonStyle(.glassProminent)
-                            .help("Saves the new version in your Downloads folder")
-                        Link("What's new", destination: update.page)
-                    }
-                    Button("Check for Updates") { (NSApp.delegate as? AppDelegate)?.runUpdateCheck(userAsked: true) }
-                        .buttonStyle(.glass)
-                }
+                UpdatesView()
                 Toggle("Check for updates automatically", isOn: $prefs.checkUpdates)
             } header: {
                 Text("Updates")

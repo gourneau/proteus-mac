@@ -61,7 +61,7 @@ enum ScrollStyle: String, CaseIterable, Identifiable {
 /// Smoothing, trackpad-style gesture phases, and optional glide.
 final class ScrollMotion {
     var smoothing = 0.06       // seconds to ease toward the stick's speed; 0 = none
-    var style = ScrollStyle.trackpad
+    var style = ScrollStyle.smooth
     private let lineHeight = 40.0   // pixels per notch in the classic style
     var glide = false          // keep going after the stick is let go
     var glideLength = 0.45     // seconds for the glide to fade (time constant)

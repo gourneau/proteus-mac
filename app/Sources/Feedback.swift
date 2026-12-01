@@ -221,12 +221,15 @@ final class PointerBadge {
     private var panel: NSPanel?
     private var shownAction: StickAction?
 
+    private var badge: NSView?
+    private let badgeSize: CGFloat = 22
+    private let room: CGFloat = 34   // panel is a bit bigger than the badge, so the pop can overshoot
+
     /// `point` is in global display coordinates (top-left origin), like CGEvent locations.
     func show(at point: CGPoint, action: StickAction) {
-        let size = NSSize(width: 26, height: 26)
         let panel = self.panel ?? {
-            let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
-                            backing: .buffered, defer: true)
+            let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: room, height: room),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
             p.level = .screenSaver
             p.isOpaque = false
             p.backgroundColor = .clear
@@ -234,26 +237,50 @@ final class PointerBadge {
             p.ignoresMouseEvents = true
             p.hidesOnDeactivate = false
             p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+            p.contentView = NSView(frame: NSRect(x: 0, y: 0, width: room, height: room))
             return p
         }()
         self.panel = panel
+        let appearing = !panel.isVisible || shownAction != action
         if shownAction != action {
             shownAction = action
-            let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: size))
-            glass.cornerRadius = size.height / 2
+            badge?.removeFromSuperview()
+            let inset = (room - badgeSize) / 2
+            let glass = NSGlassEffectView(frame: NSRect(x: inset, y: inset, width: badgeSize, height: badgeSize))
+            glass.cornerRadius = badgeSize / 2
             let icon = NSImageView(image: NSImage(systemSymbolName: action == .volume ? "speaker.wave.2.fill" : "arrow.up.and.down",
                                                   accessibilityDescription: nil)!)
-            icon.symbolConfiguration = .init(pointSize: 12, weight: .bold)
+            icon.symbolConfiguration = .init(pointSize: 10, weight: .bold)
             icon.contentTintColor = .labelColor
             icon.frame = glass.bounds
             glass.contentView = icon
-            panel.contentView = glass
+            glass.wantsLayer = true
+            panel.contentView?.addSubview(glass)
+            badge = glass
         }
-        // Below and to the right of the pointer's tip, flipped into AppKit coordinates.
+        // Tucked against the pointer's tail, just below and right of its tip.
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        panel.setFrameOrigin(NSPoint(x: point.x + 14, y: primaryHeight - point.y - size.height - 14))
+        let tip = NSPoint(x: point.x + 6, y: primaryHeight - point.y - 6)
+        panel.setFrameOrigin(NSPoint(x: tip.x - (room - badgeSize) / 2, y: tip.y - room + (room - badgeSize) / 2))
         panel.orderFrontRegardless()
+        if appearing { pop() }
     }
+
+    /// Small circle, grows a little past full size, then settles.
+    private func pop() {
+        guard let layer = badge?.layer, let frame = badge?.frame else { return }
+        layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        layer.position = CGPoint(x: frame.midX, y: frame.midY)
+        let a = CAKeyframeAnimation(keyPath: "transform.scale")
+        a.values = [0.25, 1.2, 0.92, 1.0]
+        a.keyTimes = [0, 0.45, 0.75, 1]
+        a.duration = 0.38
+        a.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut),
+                             CAMediaTimingFunction(name: .easeInEaseOut)]
+        layer.add(a, forKey: "pop")
+    }
+
+    var visible: Bool { panel?.isVisible == true }
 
     func hide() { panel?.orderOut(nil) }
 }

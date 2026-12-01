@@ -48,15 +48,16 @@ final class Prefs: ObservableObject {
         "boostRamp": 1.5,        // seconds held at full tilt to reach max boost
         "maxBoost": 4.0,
         "stickMax": 8.0,         // largest per-report movement seen; learned automatically
-        "indicator": Indicator.automatic.rawValue,
+        "indicator": Indicator.iconOnly.rawValue,
         "hudPlace": HUDPlace.pointer.rawValue,
         "volumeRate": 40.0,      // percent of the range per second at full tilt
         "blockUnmapped": true,   // swallow Proteus keys that aren't remapped (no stray typing or beeps)
         "lockPointer": true,     // keep the pointer still in scroll and volume layers
         "pointerBadge": false,   // a small scroll badge next to the locked pointer
         "hidePointer": false,    // hide the pointer in stick layers
+        "yieldAfter": 0.04,      // s: other mice take over once the stick has been still this long
         "smoothing": 0.06,       // seconds to ease scroll speed changes
-        "scrollStyle": ScrollStyle.trackpad.rawValue,   // how scroll events look to apps
+        "scrollStyle": ScrollStyle.smooth.rawValue,   // how scroll events look to apps
         "glide": false,          // keep scrolling briefly after the stick is let go
         "glideLength": 0.45,     // how long the glide lasts (time constant, seconds)
         "checkUpdates": true,    // look for a newer release on GitHub once a day
@@ -103,6 +104,7 @@ final class Prefs: ObservableObject {
     @Published var lockPointer: Bool {
         didSet { guard !loading else { return }; d.set(lockPointer, forKey: "lockPointer"); Engine.shared.updateFreeze() }
     }
+    @Published var yieldAfter: Double { didSet { guard !loading else { return }; d.set(yieldAfter, forKey: "yieldAfter") } }
     @Published var hidePointer: Bool {
         didSet { guard !loading else { return }; d.set(hidePointer, forKey: "hidePointer"); Engine.shared.updateFreeze() }
     }
@@ -115,7 +117,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = false; hidePointer = false; blockUnmapped = true; checkUpdates = true; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = false; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
         load()
     }
 
@@ -142,7 +144,7 @@ final class Prefs: ObservableObject {
         }
         remaps = d.data(forKey: "remaps").flatMap { try? JSONDecoder().decode([Remap].self, from: $0) } ?? []
         behavior = ButtonBehavior(rawValue: d.string(forKey: "behavior") ?? "") ?? .toggle
-        indicator = Indicator(rawValue: d.string(forKey: "indicator") ?? "") ?? .automatic
+        indicator = Indicator(rawValue: d.string(forKey: "indicator") ?? "") ?? .iconOnly
         hudPlace = HUDPlace(rawValue: d.string(forKey: "hudPlace") ?? "") ?? .pointer
         topSpeed = d.double(forKey: "topSpeed")
         curve = d.double(forKey: "curve")
@@ -160,11 +162,12 @@ final class Prefs: ObservableObject {
         blockUnmapped = d.bool(forKey: "blockUnmapped")
         checkUpdates = d.bool(forKey: "checkUpdates")
         smoothing = d.double(forKey: "smoothing")
-        scrollStyle = ScrollStyle(rawValue: d.string(forKey: "scrollStyle") ?? "") ?? .trackpad
+        scrollStyle = ScrollStyle(rawValue: d.string(forKey: "scrollStyle") ?? "") ?? .smooth
         glide = d.bool(forKey: "glide")
         glideLength = d.double(forKey: "glideLength")
         pointerBadge = d.bool(forKey: "pointerBadge")
         hidePointer = d.bool(forKey: "hidePointer")
+        yieldAfter = d.double(forKey: "yieldAfter")
         sound = d.bool(forKey: "sound")
         if let data = d.data(forKey: "layers"), let saved = try? JSONDecoder().decode([Layer].self, from: data), !saved.isEmpty {
             layers = saved
@@ -196,11 +199,12 @@ final class Live: ObservableObject {
     @Published var accessibility = false
     @Published var hidOpen = false
     @Published var heardInput = false
+    @Published var controllerActive = false   // heard from the controller in the last minute
+    @Published var usbProducts: Set<Int> = []  // Byowave USB devices plugged in (6 = dongle HID, 5 = dongle Xbox, 2 = charger)
     @Published var pointerFrozen = false    // the Proteus's pointer is frozen at the source       // the controller (not just the dongle) has sent something
     @Published var karabinerRunning = false
     @Published var tapOn = false
-    @Published var update: Updates.Release? = nil   // a newer release, if any
-    @Published var updateStatus = ""
+    @Published var pane = UserDefaults.standard.string(forKey: "startPane") ?? "overview"   // Settings page shown
     @Published var learning: UUID?       // which Detect button is waiting for a press
     @Published var stick = CGPoint.zero   // -1...1 on each axis, y down
     @Published var speed = 0.0           // pixels per second

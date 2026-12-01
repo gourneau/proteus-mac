@@ -48,8 +48,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
 
-        runUpdateCheck(userAsked: false)
-        let daily = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in self?.runUpdateCheck(userAsked: false) }
+        // `--args -updateSelfTest YES` runs check → download → install, for testing the updater.
+        if UserDefaults.standard.bool(forKey: "updateSelfTest") {
+            Updater.shared.$state
+                .sink { state in
+                    switch state {
+                    case .available: DispatchQueue.main.async { Updater.shared.download() }
+                    case .downloaded: DispatchQueue.main.async { Updater.shared.installAndRelaunch() }
+                    default: break
+                    }
+                }
+                .store(in: &watchers)
+            Updater.shared.check(userAsked: true)
+        } else {
+            Updater.shared.check(userAsked: false)
+        }
+        let daily = Timer(timeInterval: 3600, repeats: true) { _ in Updater.shared.check(userAsked: false) }
         RunLoop.main.add(daily, forMode: .common)
 
         if UserDefaults.standard.string(forKey: "startPane") != nil { showSettings() }
@@ -61,43 +75,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     /// Look for a newer release: when asked, or once a day if allowed.
-    @objc func checkForUpdates() { runUpdateCheck(userAsked: true) }
-
-    func runUpdateCheck(userAsked: Bool) {
-        let d = UserDefaults.standard
-        if !userAsked {
-            guard Prefs.shared.checkUpdates,
-                  Date().timeIntervalSince1970 - d.double(forKey: "lastUpdateCheck") > 86_400 else { return }
-        }
-        live.updateStatus = "Checking…"
-        Updates.check { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success(let newer):
-                d.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
-                self.live.update = newer
-                self.live.updateStatus = newer.map { "Version \($0.version) is available." } ?? "You're up to date."
-            case .failure:
-                self.live.updateStatus = "Couldn't reach GitHub. Try again later."
-            }
-        }
+    @objc func checkForUpdates() {
+        Updater.shared.check(userAsked: true)
+        showSettings(pane: "general")
     }
 
-    /// Save the new version's zip in Downloads and show it in Finder.
-    @objc func downloadUpdate() {
-        guard let release = live.update else { NSWorkspace.shared.open(Updates.releasesPage); return }
-        live.updateStatus = "Downloading \(release.version)…"
-        Updates.download(release) { [weak self] result in
-            switch result {
-            case .success(let file):
-                self?.live.updateStatus = "Saved to Downloads. Quit Proteus Mac, open the zip and drag the new app into Applications."
-                NSWorkspace.shared.activateFileViewerSelecting([file])
-            case .failure:
-                self?.live.updateStatus = "Couldn't download it. Opening the release page instead."
-                NSWorkspace.shared.open(release.page)
-            }
-        }
-    }
+    @objc private func openUpdates() { showSettings(pane: "general") }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         live.ready ? showSettings() : showSetup()
@@ -128,8 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         menu.addItem(.separator())
         if !live.ready { item(menu, "Finish setup…", #selector(openSetup), key: "") }
-        if let update = live.update {
-            item(menu, "Download Update \(update.version)", #selector(downloadUpdate), key: "")
+        if let update = Updater.shared.available {
+            item(menu, "Update Available: \(update.version)…", #selector(openUpdates), key: "")
         }
         item(menu, "Settings…", #selector(openSettings), key: ",")
         item(menu, "Setup & permissions…", #selector(openSetup), key: "")
@@ -151,7 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     // MARK: Windows
 
-    private func showSettings() {
+    private func showSettings(pane: String? = nil) {
+        if let pane { live.pane = pane }
         if settingsWindow == nil {
             let w = window("Proteus Mac Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
                            resizable: true)
