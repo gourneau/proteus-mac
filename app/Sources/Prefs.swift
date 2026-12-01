@@ -68,7 +68,8 @@ final class Prefs: ObservableObject {
         "lockPointer": true,     // keep the pointer still in scroll and volume layers
         "pointerBadge": true,    // a small scroll badge next to the locked pointer
         "badgeHidesOnMove": true,  // hide it while another mouse moves the pointer
-        "badgeReturn": 1.0,      // s the pointer must be still before the badge comes back
+        "badgeReturn": 1.0,
+        "badgeWaitsForProteus": true,  // after another mouse moves, wait for Proteus input      // s the pointer must be still before the badge comes back
         "hidePointer": false,    // hide the pointer in stick layers
         "yieldAfter": 0.04,      // s: other mice take over once the stick has been still this long
         "smoothing": 0.06,       // seconds to ease scroll speed changes
@@ -128,6 +129,7 @@ final class Prefs: ObservableObject {
         didSet { guard !loading else { return }; d.set(hidePointer, forKey: "hidePointer"); Engine.shared.updateFreeze() }
     }
     @Published var badgeHidesOnMove: Bool { didSet { guard !loading else { return }; d.set(badgeHidesOnMove, forKey: "badgeHidesOnMove") } }
+    @Published var badgeWaitsForProteus: Bool { didSet { guard !loading else { return }; d.set(badgeWaitsForProteus, forKey: "badgeWaitsForProteus") } }
     @Published var badgeReturn: Double { didSet { guard !loading else { return }; d.set(badgeReturn, forKey: "badgeReturn") } }
     @Published var pointerBadge: Bool { didSet { guard !loading else { return }; d.set(pointerBadge, forKey: "pointerBadge") } }
     @Published var sound: Bool { didSet { guard !loading else { return }; d.set(sound, forKey: "sound") } }
@@ -138,7 +140,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeHidesOnMove = true; badgeReturn = 1; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
         load()
     }
 
@@ -196,6 +198,7 @@ final class Prefs: ObservableObject {
         pointerBadge = d.bool(forKey: "pointerBadge")
         badgeHidesOnMove = d.bool(forKey: "badgeHidesOnMove")
         badgeReturn = d.double(forKey: "badgeReturn")
+        badgeWaitsForProteus = d.bool(forKey: "badgeWaitsForProteus")
         hidePointer = d.bool(forKey: "hidePointer")
         yieldAfter = d.double(forKey: "yieldAfter")
         sound = d.bool(forKey: "sound")

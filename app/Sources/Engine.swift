@@ -115,6 +115,7 @@ final class Engine {
     private var anchor = CGPoint.zero, prevAnchor = CGPoint.zero, anchorSetAt = 0.0
     private var lastActivity = -100.0   // last time the Proteus sent anything
     private var badgeAt = CGPoint(x: -1, y: -1), pointerMovedAt = 0.0
+    private var badgeWaitsForProteus = false
 
     // The Proteus's mouse interfaces (when separate from its keyboard), and the ones
     // we're holding exclusively right now.
@@ -212,6 +213,7 @@ final class Engine {
         let now = CACurrentMediaTime()
         if v != 0 {
             lastActivity = now
+            if badgeWaitsForProteus { badgeWaitsForProteus = false; pointerMovedAt = 0 }   // back on the Proteus
             if !live.heardInput { live.set(\.heardInput, true) }   // the controller is on
         }
 
@@ -367,7 +369,7 @@ final class Engine {
                 badgeAt = here; pointerMovedAt = now
                 if prefs.badgeHidesOnMove { PointerBadge.shared.hide() }
                 else { PointerBadge.shared.show(at: here, action: action) }   // follow the pointer
-            } else if !PointerBadge.shared.visible, now - pointerMovedAt > prefs.badgeReturn {
+            } else if !PointerBadge.shared.visible, !badgeWaitsForProteus, now - pointerMovedAt > prefs.badgeReturn {
                 PointerBadge.shared.show(at: here, action: action)
             }
         }
@@ -644,6 +646,8 @@ final class Engine {
                 if prefs.pointerBadge, prefs.badgeHidesOnMove {   // out of the way at once
                     pointerMovedAt = now
                     PointerBadge.shared.hide()
+                    // You've switched to another mouse: stay hidden until the Proteus is used again.
+                    if prefs.badgeWaitsForProteus { badgeWaitsForProteus = true }
                 }
             }
             if type == .mouseMoved, let b = heldOutputButtons.last {    // a remapped click is held: drag

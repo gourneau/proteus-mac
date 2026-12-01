@@ -452,7 +452,9 @@ struct ScrollingPane: View {
                 if prefs.pointerBadge {
                     Toggle("Hide the badge while the pointer moves", isOn: $prefs.badgeHidesOnMove)
                     if prefs.badgeHidesOnMove {
-                        SliderRow(title: "Bring it back once the pointer is still for", value: $prefs.badgeReturn, range: 0.1...3) {
+                        Toggle("Wait for the Proteus before bringing it back", isOn: $prefs.badgeWaitsForProteus)
+                            .help("After you use another mouse, the badge stays hidden until you touch the Proteus again")
+                        SliderRow(title: "Then bring it back once the pointer is still for", value: $prefs.badgeReturn, range: 0.1...3) {
                             String(format: "%.1f s", $0)
                         }
                     }
