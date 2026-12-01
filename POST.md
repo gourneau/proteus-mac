@@ -60,6 +60,11 @@ stick, tell a sideways-mounted stick which way is up, add a second layer of
 inputs, record macros, pick the LED color and update the firmware. It works
 the same on a Mac as on Windows or Linux, and it's genuinely lovely to use.
 
+As a game controller, it's at home on Windows and Xbox. It's officially
+licensed for Xbox, so in game mode Windows sees a standard Xbox controller
+with nothing to install, and it works on Xbox consoles and the Steam Deck
+too.
+
 Linux deserves a special mention: the Proteus has official support in the
 Linux kernel itself. It's listed by name in the kernel's
 [Xbox controller driver](https://github.com/torvalds/linux/blob/master/drivers/input/joystick/xpad.c#L418),
