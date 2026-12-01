@@ -1,0 +1,39 @@
+#!/bin/bash
+# Build Proteus Scroll.app (universal: Apple silicon + Intel).
+#
+#   ./build.sh            ad-hoc signed, for trying it on this Mac
+#   ./build.sh --release  Developer ID signed, notarized and zipped for download
+#
+# Release needs a "Developer ID Application" certificate in the keychain and a
+# notarytool keychain profile (NOTARY_PROFILE, default "AuroraGlass").
+set -euo pipefail
+cd "$(dirname "$0")"
+
+APP="build/Proteus Scroll.app"
+BIN="$APP/Contents/MacOS/ProteusScroll"
+rm -rf build && mkdir -p "$APP/Contents/MacOS"
+cp Info.plist "$APP/Contents/"
+
+for arch in arm64 x86_64; do
+  swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" ProteusScroll.swift -o "build/ProteusScroll-$arch"
+done
+lipo -create build/ProteusScroll-arm64 build/ProteusScroll-x86_64 -output "$BIN"
+rm build/ProteusScroll-*
+
+if [ "${1:-}" != "--release" ]; then
+  codesign --force --sign - "$APP"
+  echo "built $APP (ad-hoc signed)"
+  exit 0
+fi
+
+IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)
+codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+codesign --verify --strict "$APP"
+
+ZIP="build/ProteusScroll.zip"
+ditto -c -k --keepParent "$APP" "$ZIP"
+xcrun notarytool submit "$ZIP" --keychain-profile "${NOTARY_PROFILE:-AuroraGlass}" --wait
+xcrun stapler staple "$APP"
+rm "$ZIP" && ditto -c -k --keepParent "$APP" "$ZIP"   # re-zip with the stapled ticket
+spctl --assess --type execute --verbose "$APP"
+echo "release ready: $ZIP"

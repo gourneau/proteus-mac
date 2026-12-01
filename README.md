@@ -37,6 +37,31 @@ below.
 | Space | mouse button 5 (starts my speech-to-text app) |
 | Down arrow | Enter |
 
+## No Karabiner? Use the Proteus Scroll app
+
+On a Mac where you can't install Karabiner (a work Mac that blocks system
+extensions, say), the small menu bar app in [`app/`](app/) does just the scroll
+toggle: Backspace on the Proteus flips the stick between pointer and scroll
+wheel. It needs no driver or extension, only two standard permissions.
+
+1. Download **ProteusScroll.zip** from
+   [Releases](https://github.com/gourneau/proteus-mac/releases/latest), unzip
+   it and move **Proteus Scroll** to Applications. It's signed and notarized.
+2. Open it and allow **Input Monitoring** (to tell the Proteus apart from your
+   keyboard and trackpad) and **Accessibility** (to turn its movement into
+   scrolling) in System Settings → Privacy & Security.
+3. Put the Proteus in HID mode with the stick as mouse and the mode button on
+   Backspace.
+
+The menu bar icon shows the mode (a mouse, or up and down arrows). If
+[Aurora Glass](https://auroraglass.app) is installed, it also flashes the mode.
+The menu has scroll speed, reverse direction and open at login. Map clicks
+(X, Y and so on) in the Proteus app itself; this app only does the toggle.
+
+Use the app *or* the Karabiner rule, not both: Karabiner takes over the Proteus,
+so the app won't see it. Build it yourself with `app/build.sh`
+(`--release` signs and notarizes).
+
 ## Files
 
 | File | What it is |
