@@ -39,27 +39,40 @@ below.
 
 ## No Karabiner? Use the Proteus Scroll app
 
+<img src="docs/proteus-scroll-icon.png" width="96" alt="Proteus Scroll icon" align="right">
+
 On a Mac where you can't install Karabiner (a work Mac that blocks system
-extensions, say), the small menu bar app in [`app/`](app/) does just the scroll
-toggle: Backspace on the Proteus flips the stick between pointer and scroll
-wheel. It needs no driver or extension, only two standard permissions.
+extensions, say), use the free, open-source menu bar app in [`app/`](app/).
+It needs no driver or extension, only two standard permissions, and a setup
+window walks you through them.
 
 1. Download **ProteusScroll.zip** from
    [Releases](https://github.com/gourneau/proteus-mac/releases/latest), unzip
-   it and move **Proteus Scroll** to Applications. It's signed and notarized.
-2. Open it and allow **Input Monitoring** (to tell the Proteus apart from your
-   keyboard and trackpad) and **Accessibility** (to turn its movement into
-   scrolling) in System Settings → Privacy & Security.
-3. Put the Proteus in HID mode with the stick as mouse and the mode button on
-   Backspace.
+   it and move **Proteus Scroll** to Applications. It's signed and notarized,
+   for Apple silicon and Intel Macs on macOS 13 or later.
+2. Open it and follow the setup window: allow **Input Monitoring** and
+   **Accessibility**, then connect the Proteus in HID mode with the stick as
+   mouse and the mode button on Backspace.
+3. Press the mode button and push the stick.
 
-The menu bar icon shows the mode (a mouse, or up and down arrows). If
-[Aurora Glass](https://auroraglass.app) is installed, it also flashes the mode.
-The menu has scroll speed, reverse direction and open at login. Map clicks
-(X, Y and so on) in the Proteus app itself; this app only does the toggle.
+What it does:
 
-Use the app *or* the Karabiner rule, not both: Karabiner takes over the Proteus,
-so the app won't see it. Build it yourself with `app/build.sh`
+- **Analog scrolling.** The further you push the stick, the faster it scrolls,
+  with a dead zone and a response curve you can tune.
+- **Hold to accelerate.** Keep the stick at full tilt and scrolling keeps
+  speeding up, up to a top boost you choose.
+- **Your choice of mode button:** Backspace, Forward Delete or F13–F19, and
+  either press to switch or hold to scroll. Only the Proteus's key is used;
+  your keyboard's key still types.
+- **Shows the mode** with its menu bar icon (a stick for pointer, arrows for
+  scroll), plus [Aurora Glass](https://auroraglass.app) if installed, or its
+  own pop-up badge, and an optional sound.
+- **Settings window** with a live stick preview, sideways scrolling, direction
+  lock, reverse direction and open at login.
+
+It only does the toggle; map clicks (X, Y and so on) in the Proteus app itself.
+Use the app *or* the Karabiner rule, not both: Karabiner takes over the
+Proteus, so the app can't see it. Build it yourself with `app/build.sh`
 (`--release` signs and notarizes).
 
 ## Files
@@ -69,6 +82,7 @@ so the app won't see it. Build it yourself with `app/build.sh`
 | `karabiner/proteus-scroll-toggle.json` | Two rules. Backspace flips `proteus_scroll_mode`; while it is on, `mouse_motion_to_scroll` turns movement into scrolling. Each press also runs `aurora say ... --visor --for 1` right away. The second rule turns X, Y, Space and Down into clicks and Enter. Only the Proteus (vendor 13932, product 6) is affected. |
 | `karabiner/devices.json` | Karabiner modifies the Proteus and **ignores** the built-in keyboard, three external keyboards and the Touch Bar's virtual keyboard, so macOS keeps applying their Modifier Keys settings (Karabiner overrides those for any keyboard it grabs). Edit the IDs for your keyboards: `defaults -currentHost read -g \| grep modifiermapping`. |
 | `install.sh` | Merges both into the selected Karabiner profile. |
+| `app/` | The Proteus Scroll menu bar app (Swift): `Sources/Engine.swift` reads the Proteus and scrolls, `Views.swift` is Settings and Setup, `icon.swift` draws the icon, `build.sh` builds it. |
 
 **Tuning:** `"speed_multiplier": 2.0` (or `0.5`) in the scroll manipulator's
 `options` scales scrolling for the Proteus only; `momentum_scroll_enabled: true`
@@ -96,3 +110,7 @@ acceleration does not; scrolling gets macOS's scroll acceleration instead.
 Restore `~/.config/karabiner/karabiner.json.original-before-proteus` (the config
 before any of this) or a `karabiner.json.bak-*`, or delete the "Proteus: ..."
 rule and the device entries in Karabiner's settings.
+
+## License
+
+[MIT](LICENSE). Use it, change it, share it.

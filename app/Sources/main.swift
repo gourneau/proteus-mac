@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joshua Gourneau
+//
+// Proteus Scroll: a menu bar app that turns the Byowave Proteus's stick into an
+// analog scroll wheel at the press of its mode button. See Engine.swift.
+
+import AppKit
+import Combine
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let engine = Engine.shared
+    private let live = Live.shared
+    private var settingsWindow: NSWindow?
+    private var setupWindow: NSWindow?
+    private var watchers = Set<AnyCancellable>()
+    private var shownIcon: (scroll: Bool, ready: Bool)?
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+
+        engine.onModeChange = { scroll in Feedback.modeChanged(scroll: scroll) }
+        live.objectWillChange
+            .sink { [weak self] in DispatchQueue.main.async { self?.updateIcon() } }
+            .store(in: &watchers)
+
+        engine.refresh()
+        updateIcon()
+        // Permissions get granted in System Settings while we run, and the dongle
+        // comes and goes, so keep checking.
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.engine.refresh() }
+        RunLoop.main.add(timer, forMode: .common)
+
+        if !live.inputMonitoring || !live.accessibility { showSetup() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        live.ready ? showSettings() : showSetup()
+        return false
+    }
+
+    private func updateIcon() {
+        let state = (scroll: live.scrollMode, ready: live.ready && live.connected)
+        guard shownIcon == nil || shownIcon! != state else { return }
+        shownIcon = state
+        statusItem.button?.image = MenuIcon.image(scroll: state.scroll, ready: state.ready)
+    }
+
+    // MARK: Menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let status = !live.ready ? "Needs setup"
+            : !live.connected ? "Proteus not connected"
+            : live.scrollMode ? "Scroll mode" : "Pointer mode"
+        menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
+        item(menu, "Scroll mode", #selector(toggleMode), key: "").state = live.scrollMode ? .on : .off
+        menu.addItem(.separator())
+        if !live.ready { item(menu, "Finish setup…", #selector(openSetup), key: "") }
+        item(menu, "Settings…", #selector(openSettings), key: ",")
+        item(menu, "Setup & permissions…", #selector(openSetup), key: "")
+        menu.addItem(.separator())
+        item(menu, "Quit Proteus Scroll", #selector(NSApplication.terminate(_:)), key: "q").target = NSApp
+    }
+
+    @discardableResult
+    private func item(_ menu: NSMenu, _ title: String, _ action: Selector, key: String) -> NSMenuItem {
+        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+        item.target = self
+        return item
+    }
+
+    @objc private func toggleMode() { engine.scrollMode.toggle() }
+    @objc private func openSettings() { showSettings() }
+    @objc private func openSetup() { showSetup() }
+
+    // MARK: Windows
+
+    private func showSettings() {
+        if settingsWindow == nil {
+            settingsWindow = window("Proteus Scroll Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }))
+        }
+        engine.previewing = true
+        present(settingsWindow!)
+    }
+
+    private func showSetup() {
+        if setupWindow == nil {
+            setupWindow = window("Proteus Scroll Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() }))
+        }
+        present(setupWindow!)
+    }
+
+    private func window<V: View>(_ title: String, _ view: V) -> NSWindow {
+        let w = NSWindow(contentViewController: NSHostingController(rootView: view))
+        w.title = title
+        w.styleMask = [.titled, .closable]
+        w.isReleasedWhenClosed = false
+        w.delegate = self
+        w.center()
+        return w
+    }
+
+    private func present(_ w: NSWindow) {
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ note: Notification) {
+        if (note.object as? NSWindow) === settingsWindow { engine.previewing = false }
+    }
+
+    /// Input Monitoring takes effect only after the app restarts.
+    static func relaunch() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 0.7; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        try? p.run()
+        NSApp.terminate(nil)
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

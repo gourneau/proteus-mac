@@ -104,6 +104,11 @@ No custom driver and nothing exotic, just three pieces that each do one thing.
    menu-bar app, [Aurora Glass](https://auroraglass.app), which Karabiner
    calls with one command (`aurora say`). Any notifier would work.
 
+**Can't install Karabiner?** I also made a free, open-source menu bar app,
+**Proteus Scroll**, that does the scroll toggle on its own, with analog
+speed (push further, scroll faster) and a boost when you hold the stick at
+the edge. It's in the same repo.
+
 The whole setup is one JSON rule file and a short install script:
 **[github.com/gourneau/proteus-mac](https://github.com/gourneau/proteus-mac)**.
 

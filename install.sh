@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joshua Gourneau
+#
 # Merge the Proteus rule and device settings into Karabiner's config.
 # Backs it up first; safe to run again. KARABINER_JSON=path overrides the target.
 set -euo pipefail

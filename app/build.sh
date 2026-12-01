@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joshua Gourneau
+#
 # Build Proteus Scroll.app (universal: Apple silicon + Intel).
 #
 #   ./build.sh            ad-hoc signed, for trying it on this Mac
@@ -11,11 +14,19 @@ cd "$(dirname "$0")"
 
 APP="build/Proteus Scroll.app"
 BIN="$APP/Contents/MacOS/ProteusScroll"
-rm -rf build && mkdir -p "$APP/Contents/MacOS"
+rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/AppIcon.iconset
 cp Info.plist "$APP/Contents/"
 
+# App icon, drawn by icon.swift.
+swift icon.swift build/icon-1024.png
+for s in 16 32 128 256 512; do
+  sips -z $s $s build/icon-1024.png --out "build/AppIcon.iconset/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s * 2)) $((s * 2)) build/icon-1024.png --out "build/AppIcon.iconset/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
+
 for arch in arm64 x86_64; do
-  swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" ProteusScroll.swift -o "build/ProteusScroll-$arch"
+  swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" Sources/*.swift -o "build/ProteusScroll-$arch"
 done
 lipo -create build/ProteusScroll-arm64 build/ProteusScroll-x86_64 -output "$BIN"
 rm build/ProteusScroll-*
