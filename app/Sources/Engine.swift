@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Joshua Gourneau
 //
-// Reads the Proteus, turns its stick into scrolling while scroll mode is on, and
-// keeps its mode button from typing.
+// Reads the Proteus, turns its stick into scrolling (or volume) while the mode is
+// on, and handles its buttons: the mode button, plus any button remaps.
 //
 // Two standard permissions, no driver or system extension:
 //   Input Monitoring  IOHIDManager reads the Proteus's own reports, which tells us
@@ -48,9 +48,16 @@ final class Engine {
     /// True while the settings window is open, so the live preview moves in pointer mode too.
     var previewing = false { didSet { updateTicker() } }
 
-    // Mode button
-    private var keyHeld = false, lastKeyPress = 0.0, lastKeyRelease = 0.0
-    private var heldKeys: [CGEvent] = []
+    // Buttons: when each Proteus key/button was last pressed and released, by its HID usage.
+    private struct Press { var held = false, down = 0.0, up = 0.0 }
+    private var presses: [Trigger: Press] = [:]
+    private var heldEvents: [CGEvent] = []     // system copies waiting for a late Proteus report
+    private var heldOutputButtons: [Int64] = [] // mouse buttons a remap is holding down (for drags)
+    private var lastClick = (button: Int64(-1), time: 0.0, count: Int64(0))
+
+    // Detect: the next Proteus press is handed to this instead of doing anything.
+    private var learner: ((Trigger) -> Void)?
+    private var learnTimeout: DispatchWorkItem?
 
     // Stick
     private var rawX = 0.0, rawY = 0.0, lastX = 0.0, lastY = 0.0
@@ -98,7 +105,9 @@ final class Engine {
 
     private func installTap() {
         let types: [CGEventType] = [.keyDown, .keyUp, .mouseMoved,
-                                    .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+                                    .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+                                    .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp,
+                                    .otherMouseDown, .otherMouseUp]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
                                         options: .defaultTap, eventsOfInterest: mask,
@@ -117,14 +126,9 @@ final class Engine {
         let v = IOHIDValueGetIntegerValue(value)
         let now = CACurrentMediaTime()
 
-        if page == 0x07, usage == prefs.toggleKey.usage {
-            if v != 0, !keyHeld {
-                keyHeld = true; lastKeyPress = now
-                if prefs.behavior == .hold { scrollMode = true } else { scrollMode.toggle() }
-            } else if v == 0, keyHeld {
-                keyHeld = false; lastKeyRelease = now
-                if prefs.behavior == .hold { scrollMode = false }
-            }
+        if page == 0x07 || page == 0x09 {   // a key or a mouse button
+            guard Trigger.usable(page: page, usage: usage) else { return }
+            button(Trigger(page: page, usage: usage), down: v != 0, now: now)
         } else if page == 0x01, usage == 0x30 || usage == 0x31 {   // X, Y movement
             let gap = now - lastReport
             if gap > 0.002 {
@@ -136,6 +140,76 @@ final class Engine {
             if v != 0 { lastMove = now }
             if abs(delta) > prefs.stickMax { prefs.stickMax = abs(delta) }   // learn full tilt
         }
+    }
+
+    private func button(_ trigger: Trigger, down: Bool, now: Double) {
+        var p = presses[trigger] ?? Press()
+        guard p.held != down else { return }
+        p.held = down
+        if down { p.down = now } else { p.up = now }
+        presses[trigger] = p
+
+        if down, let learn = learner {
+            learner = nil; learnTimeout?.cancel(); live.set(\.learning, nil)
+            learn(trigger)
+            return
+        }
+        if trigger == prefs.trigger {
+            if prefs.behavior == .hold { scrollMode = down } else if down { scrollMode.toggle() }
+        } else if let remap = prefs.remaps.first(where: { $0.from == trigger }) {
+            post(remap.to, down: down, now: now)
+        }
+    }
+
+    /// Hand the next Proteus button press to `done` (for Detect in Settings).
+    func learn(id: UUID, _ done: @escaping (Trigger) -> Void) {
+        learner = done
+        live.set(\.learning, id)
+        learnTimeout?.cancel()
+        let timeout = DispatchWorkItem { [weak self] in self?.cancelLearning() }
+        learnTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: timeout)
+    }
+
+    func cancelLearning() {
+        learner = nil; learnTimeout?.cancel(); live.set(\.learning, nil)
+    }
+
+    // MARK: Remap output
+
+    private func post(_ out: Output, down: Bool, now: Double) {
+        let event: CGEvent?
+        switch out.kind {
+        case .mouse:
+            let b = Int64(max(1, min(32, out.button)) - 1)
+            let type: CGEventType = b == 0 ? (down ? .leftMouseDown : .leftMouseUp)
+                : b == 1 ? (down ? .rightMouseDown : .rightMouseUp)
+                : (down ? .otherMouseDown : .otherMouseUp)
+            event = CGEvent(mouseEventSource: nil, mouseType: type,
+                            mouseCursorPosition: CGEvent(source: nil)?.location ?? .zero,
+                            mouseButton: CGMouseButton(rawValue: UInt32(b)) ?? .center)
+            event?.setIntegerValueField(.mouseEventButtonNumber, value: b)
+            if down {   // two quick presses make a double-click
+                let again = lastClick.button == b && now - lastClick.time < NSEvent.doubleClickInterval
+                lastClick = (b, now, again ? lastClick.count + 1 : 1)
+                heldOutputButtons.append(b)
+            } else {
+                heldOutputButtons.removeAll { $0 == b }
+            }
+            event?.setIntegerValueField(.mouseEventClickState, value: lastClick.button == b ? lastClick.count : 1)
+        case .key:
+            guard let code = Trigger.keyCodes[out.key] else { return }
+            event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)
+            var flags: CGEventFlags = []
+            if out.command { flags.insert(.maskCommand) }
+            if out.option { flags.insert(.maskAlternate) }
+            if out.control { flags.insert(.maskControl) }
+            if out.shift { flags.insert(.maskShift) }
+            event?.flags = flags
+        }
+        guard let event else { return }
+        event.setIntegerValueField(.eventSourceUserData, value: ourMarker)
+        event.post(tap: .cghidEventTap)
     }
 
     // MARK: Scrolling
@@ -245,34 +319,61 @@ final class Engine {
         let now = CACurrentMediaTime()
 
         switch type {
-        case .keyDown, .keyUp:
-            guard event.getIntegerValueField(.keyboardEventKeycode) == prefs.toggleKey.keyCode,
-                  devices > 0, manager != nil else { return pass }
-            if isProteusKey(type, now) { return nil }
-            // The system's copy of a key can arrive a moment before the Proteus's own report.
+        case .keyDown, .keyUp,
+             .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
+            let trigger: Trigger?
+            if type == .keyDown || type == .keyUp {
+                trigger = Trigger.usageForKeyCode[event.getIntegerValueField(.keyboardEventKeycode)]
+                    .map { Trigger(page: 0x07, usage: $0) }
+            } else {
+                trigger = Trigger(page: 0x09, usage: UInt32(event.getIntegerValueField(.mouseEventButtonNumber) + 1))
+            }
+            let claimed = trigger.map { claims($0) } ?? false
+            // Keep order: while a key is held back, hold back the keys after it too.
+            let mustQueue = !heldEvents.isEmpty && (type == .keyDown || type == .keyUp)
+            guard claimed || mustQueue else { return pass }
+            if claimed, let trigger, isProteus(trigger, type, now) { return nil }
+            // The system's copy can arrive a moment before the Proteus's own report.
             // Hold it briefly: if the report shows up it was the Proteus, otherwise replay it.
             if let copy = event.copy() {
-                heldKeys.append(copy)
-                if heldKeys.count == 1 {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + holdDelay) { [weak self] in self?.replayHeldKeys() }
+                heldEvents.append(copy)
+                if heldEvents.count == 1 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + holdDelay) { [weak self] in self?.replayHeldEvents() }
                 }
             }
             return nil
-        default:   // pointer motion: in scroll mode, drop the Proteus's
-            return scrollMode && now - lastMove < moveWindow ? nil : pass
+        default:   // pointer motion
+            if scrollMode, now - lastMove < moveWindow { return nil }   // the Proteus's, while scrolling
+            if type == .mouseMoved, let b = heldOutputButtons.last {    // a remapped click is held: drag
+                event.type = b == 0 ? .leftMouseDragged : b == 1 ? .rightMouseDragged : .otherMouseDragged
+                event.setIntegerValueField(.mouseEventButtonNumber, value: b)
+            }
+            return pass
         }
     }
 
-    private func isProteusKey(_ type: CGEventType, _ now: Double) -> Bool {
-        keyHeld || now - lastKeyPress < matchWindow || (type == .keyUp && now - lastKeyRelease < matchWindow)
+    /// Buttons this app handles when they come from the Proteus.
+    private func claims(_ t: Trigger) -> Bool {
+        guard devices > 0, manager != nil else { return false }
+        return t == prefs.trigger || prefs.remaps.contains { $0.from == t } || live.learning != nil
     }
 
-    private func replayHeldKeys() {
+    private func isProteus(_ t: Trigger, _ type: CGEventType, _ now: Double) -> Bool {
+        guard let p = presses[t] else { return false }
+        let isUp = [.keyUp, .leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type)
+        return p.held || now - p.down < matchWindow || (isUp && now - p.up < matchWindow)
+    }
+
+    private func replayHeldEvents() {
         let now = CACurrentMediaTime()
-        for e in heldKeys where !isProteusKey(e.type, now) {
+        for e in heldEvents {
+            let t: Trigger? = e.type == .keyDown || e.type == .keyUp
+                ? Trigger.usageForKeyCode[e.getIntegerValueField(.keyboardEventKeycode)].map { Trigger(page: 0x07, usage: $0) }
+                : Trigger(page: 0x09, usage: UInt32(e.getIntegerValueField(.mouseEventButtonNumber) + 1))
+            if let t, claims(t), isProteus(t, e.type, now) { continue }
             e.setIntegerValueField(.eventSourceUserData, value: ourMarker)
             e.post(tap: .cghidEventTap)
         }
-        heldKeys.removeAll()
+        heldEvents.removeAll()
     }
 }

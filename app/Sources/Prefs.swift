@@ -6,46 +6,6 @@
 import Foundation
 import CoreGraphics
 
-/// Keys the Proteus can send for the mode button. `usage` is the HID keyboard
-/// usage the Proteus reports; `keyCode` is the macOS key code the system delivers.
-enum ToggleKey: String, CaseIterable, Identifiable {
-    case backspace, forwardDelete, f13, f14, f15, f16, f17, f18, f19
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .backspace: "Backspace"
-        case .forwardDelete: "Forward Delete"
-        default: rawValue.uppercased()
-        }
-    }
-    var usage: UInt32 {
-        switch self {
-        case .backspace: 0x2A
-        case .forwardDelete: 0x4C
-        case .f13: 0x68
-        case .f14: 0x69
-        case .f15: 0x6A
-        case .f16: 0x6B
-        case .f17: 0x6C
-        case .f18: 0x6D
-        case .f19: 0x6E
-        }
-    }
-    var keyCode: Int64 {
-        switch self {
-        case .backspace: 51
-        case .forwardDelete: 117
-        case .f13: 105
-        case .f14: 107
-        case .f15: 113
-        case .f16: 106
-        case .f17: 64
-        case .f18: 79
-        case .f19: 80
-        }
-    }
-}
-
 enum ButtonBehavior: String, CaseIterable {
     case toggle, hold
 }
@@ -78,10 +38,12 @@ enum HUDPlace: String, CaseIterable {
 
 final class Prefs: ObservableObject {
     static let shared = Prefs()
+    static let modeButtonID = UUID()   // identifies the mode button's Detect control
     private let d = UserDefaults.standard
 
     static let factory: [String: Any] = [
-        "toggleKey": ToggleKey.backspace.rawValue,
+        "triggerPage": 0x07,     // the mode button: Backspace until Detect picks another
+        "triggerUsage": 0x2A,
         "behavior": ButtonBehavior.toggle.rawValue,
         "topSpeed": 1500.0,      // pixels per second at full tilt, before boost
         "curve": 1.8,            // 1 = linear; higher = finer control near the center
@@ -104,7 +66,13 @@ final class Prefs: ObservableObject {
         "soundVolume": 0.5,
     ]
 
-    @Published var toggleKey: ToggleKey { didSet { d.set(toggleKey.rawValue, forKey: "toggleKey") } }
+    @Published var trigger: Trigger {
+        didSet { d.set(Int(trigger.page), forKey: "triggerPage"); d.set(Int(trigger.usage), forKey: "triggerUsage") }
+    }
+    /// Button remaps. Kept by "Restore defaults".
+    @Published var remaps: [Remap] {
+        didSet { if let data = try? JSONEncoder().encode(remaps) { d.set(data, forKey: "remaps") } }
+    }
     @Published var behavior: ButtonBehavior { didSet { d.set(behavior.rawValue, forKey: "behavior") } }
     @Published var topSpeed: Double { didSet { d.set(topSpeed, forKey: "topSpeed") } }
     @Published var curve: Double { didSet { d.set(curve, forKey: "curve") } }
@@ -128,7 +96,7 @@ final class Prefs: ObservableObject {
 
     private init() {
         d.register(defaults: Self.factory)
-        toggleKey = .backspace; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
+        trigger = .backspace; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
         soundScroll = ""; soundPointer = ""; soundVolume = 0; stickAction = .scroll; volumeRate = 0
@@ -136,7 +104,15 @@ final class Prefs: ObservableObject {
     }
 
     private func load() {
-        toggleKey = ToggleKey(rawValue: d.string(forKey: "toggleKey") ?? "") ?? .backspace
+        // Settings from 1.2 and earlier named the mode key; carry it over once.
+        let oldKeys: [String: Int] = ["forwardDelete": 0x4C, "f13": 0x68, "f14": 0x69, "f15": 0x6A,
+                                      "f16": 0x6B, "f17": 0x6C, "f18": 0x6D, "f19": 0x6E]
+        if let old = d.string(forKey: "toggleKey") {
+            if let usage = oldKeys[old] { d.set(0x07, forKey: "triggerPage"); d.set(usage, forKey: "triggerUsage") }
+            d.removeObject(forKey: "toggleKey")
+        }
+        trigger = Trigger(page: UInt32(d.integer(forKey: "triggerPage")), usage: UInt32(d.integer(forKey: "triggerUsage")))
+        remaps = d.data(forKey: "remaps").flatMap { try? JSONDecoder().decode([Remap].self, from: $0) } ?? []
         behavior = ButtonBehavior(rawValue: d.string(forKey: "behavior") ?? "") ?? .toggle
         indicator = Indicator(rawValue: d.string(forKey: "indicator") ?? "") ?? .automatic
         hudPlace = HUDPlace(rawValue: d.string(forKey: "hudPlace") ?? "") ?? .pointer
@@ -175,6 +151,7 @@ final class Live: ObservableObject {
     @Published var accessibility = false
     @Published var hidOpen = false
     @Published var tapOn = false
+    @Published var learning: UUID?       // which Detect button is waiting for a press
     @Published var stick = CGPoint.zero   // -1...1 on each axis, y down
     @Published var speed = 0.0           // pixels per second
     @Published var boost = 1.0

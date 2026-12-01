@@ -13,7 +13,7 @@ import SwiftUI
 // MARK: Settings
 
 enum Pane: String, CaseIterable, Identifiable {
-    case overview, scrolling, acceleration, modeButton, indicator, general
+    case overview, scrolling, acceleration, modeButton, buttons, indicator, general
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -21,6 +21,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .scrolling: "Scrolling"
         case .acceleration: "Acceleration"
         case .modeButton: "Mode"
+        case .buttons: "Buttons"
         case .indicator: "Indicator"
         case .general: "General"
         }
@@ -31,6 +32,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .scrolling: "arrow.up.and.down"
         case .acceleration: "gauge.with.dots.needle.67percent"
         case .modeButton: "button.programmable"
+        case .buttons: "hand.tap"
         case .indicator: "bell.badge"
         case .general: "gearshape"
         }
@@ -39,7 +41,8 @@ enum Pane: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     var openSetup: () -> Void
-    @State private var pane: Pane? = .overview
+    // `open -a "Proteus Scroll" --args -startPane buttons` opens a page directly (handy for screenshots).
+    @State private var pane: Pane? = Pane(rawValue: UserDefaults.standard.string(forKey: "startPane") ?? "") ?? .overview
 
     var body: some View {
         NavigationSplitView {
@@ -54,6 +57,7 @@ struct SettingsView: View {
                 case .scrolling: ScrollingPane()
                 case .acceleration: AccelerationPane()
                 case .modeButton: ModeButtonPane()
+                case .buttons: ButtonsPane()
                 case .indicator: IndicatorPane()
                 case .general: GeneralPane(openSetup: openSetup)
                 }
@@ -219,19 +223,143 @@ struct ModeButtonPane: View {
                      : "The stick scrolls whatever is under the pointer.")
             }
             Section {
-                Picker("The mode button sends", selection: $prefs.toggleKey) {
-                    ForEach(ToggleKey.allCases) { Text($0.title).tag($0) }
+                LabeledContent("Button") {
+                    DetectButton(id: Prefs.modeButtonID, current: prefs.trigger) { prefs.trigger = $0 }
                 }
                 Picker("Behavior", selection: $prefs.behavior) {
                     Text("Press to switch").tag(ButtonBehavior.toggle)
-                    Text("Hold to scroll").tag(ButtonBehavior.hold)
+                    Text("Hold").tag(ButtonBehavior.hold)
                 }
                 .pickerStyle(.segmented)
+                if prefs.trigger != .backspace {
+                    HStack {
+                        Spacer()
+                        Button("Use Backspace") { prefs.trigger = .backspace }.buttonStyle(.borderless)
+                    }
+                }
+            } header: {
+                Text("Mode button")
             } footer: {
-                Text("Set the same key for the mode button in the Proteus app. Only the Proteus's key is used; the same key on your keyboard still types.")
+                Text("Click Detect, then press the Proteus button you want, such as pressing the stick in. Only the Proteus's press counts; the same key or click from your keyboard and mouse still works normally.")
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Shows a Proteus button and lets you set it by pressing it.
+struct DetectButton: View {
+    let id: UUID
+    let current: Trigger?
+    let onDetect: (Trigger) -> Void
+    @ObservedObject var live = Live.shared
+
+    var body: some View {
+        let waiting = live.learning == id
+        HStack(spacing: 10) {
+            Text(waiting ? "Press a Proteus button…" : current?.name ?? "Not set")
+                .foregroundStyle(waiting ? Color.orange : current == nil ? .secondary : .primary)
+                .monospacedDigit()
+            Button(waiting ? "Cancel" : "Detect…") {
+                if waiting { Engine.shared.cancelLearning() } else { Engine.shared.learn(id: id) { onDetect($0) } }
+            }
+            .buttonStyle(.glass)
+            .disabled(!live.ready || !live.connected)
+            .help(live.connected ? "Then press the button on the Proteus" : "Connect the Proteus first")
+        }
+    }
+}
+
+struct ButtonsPane: View {
+    @ObservedObject var prefs = Prefs.shared
+
+    var body: some View {
+        Form {
+            Section {
+                if prefs.remaps.isEmpty {
+                    Text("No remaps yet.").foregroundStyle(.secondary)
+                }
+                ForEach($prefs.remaps) { $remap in
+                    RemapRow(remap: $remap) { prefs.remaps.removeAll { $0.id == remap.id } }
+                }
+                HStack {
+                    Spacer()
+                    Button {
+                        prefs.remaps.append(Remap())
+                    } label: {
+                        Label("Add Remap", systemImage: "plus")
+                    }
+                    .buttonStyle(.glass)
+                }
+            } header: {
+                Text("Remap Proteus buttons")
+            } footer: {
+                Text("Turn a Proteus button into a mouse click or a key. Only the Proteus's press is changed; your keyboard and mouse keep working normally. Holding a button mapped to a click drags, and two quick presses double-click.")
+            }
+            Section {
+                Text("Mouse buttons 6–32 and F13–F20 are great for shortcuts: no real mouse or Mac keyboard sends them, so apps like dictation or launchers can use them without clashing with anything. To keep your keyboard untouched, map Proteus buttons to F13–F20 in the Proteus app and remap those here.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } header: {
+                Text("Tips")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct RemapRow: View {
+    @Binding var remap: Remap
+    var delete: () -> Void
+    @ObservedObject var prefs = Prefs.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("When").foregroundStyle(.secondary)
+                DetectButton(id: remap.id, current: remap.from) { remap.from = $0 }
+                Spacer()
+                Button(role: .destructive, action: delete) {
+                    Image(systemName: "minus.circle.fill")
+                }
+                .buttonStyle(.borderless)
+                .help("Remove this remap")
+            }
+            HStack(spacing: 10) {
+                Text("do").foregroundStyle(.secondary)
+                Picker("", selection: $remap.to.kind) {
+                    Text("Mouse button").tag(Output.Kind.mouse)
+                    Text("Key").tag(Output.Kind.key)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                if remap.to.kind == .mouse {
+                    Picker("", selection: $remap.to.button) {
+                        ForEach(1...32, id: \.self) { Text(Output.buttonName($0)).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                } else {
+                    HStack(spacing: 2) {
+                        Toggle("⌃", isOn: $remap.to.control)
+                        Toggle("⌥", isOn: $remap.to.option)
+                        Toggle("⇧", isOn: $remap.to.shift)
+                        Toggle("⌘", isOn: $remap.to.command)
+                    }
+                    .toggleStyle(.button)
+                    Picker("", selection: $remap.to.key) {
+                        ForEach(Trigger.keyChoices, id: \.self) { Text(Trigger.keyNames[$0] ?? "?").tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+            if let from = remap.from, from == prefs.trigger {
+                Label("This is the mode button, so it switches modes instead.", systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -469,7 +597,7 @@ struct SetupView: View {
                 }
 
                 Step(number: 3, done: live.connected, title: "Connect the Proteus in HID mode",
-                     detail: "In the Proteus app, switch to HID mode, set the stick to mouse and the mode button to \(prefs.toggleKey.title). Configure it over the charger cable; use it through the dongle.") {
+                     detail: "In the Proteus app, switch to HID mode, set the stick to mouse and the mode button to \(prefs.trigger.name) (or pick another one later with Detect in Settings → Mode). Configure it over the charger cable; use it through the dongle.") {
                     Button("Open the Proteus App") {
                         NSWorkspace.shared.open(URL(string: "https://proteusapp.byowave.com/proteus")!)
                     }

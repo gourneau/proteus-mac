@@ -52,8 +52,11 @@ window walks you through them.
    for Apple silicon and Intel Macs on macOS 26 Tahoe or later.
 2. Open it and follow the setup window: allow **Input Monitoring** and
    **Accessibility**, then connect the Proteus in HID mode with the stick as
-   mouse and the mode button on Backspace.
-3. Press the mode button and push the stick.
+   mouse.
+3. In Settings → Mode, click Detect and press the button you want for
+   switching modes (Backspace by default). Then press it and push the stick.
+
+![Proteus Scroll settings](docs/settings-overview.png)
 
 What it does:
 
@@ -61,9 +64,12 @@ What it does:
   with a dead zone and a response curve you can tune.
 - **Hold to accelerate.** Keep the stick at full tilt and scrolling keeps
   speeding up, up to a top boost you choose.
-- **Your choice of mode button:** Backspace, Forward Delete or F13–F19, and
-  either press to switch or hold to scroll. Only the Proteus's key is used;
-  your keyboard's key still types.
+- **Any Proteus button as the mode button,** such as pressing the stick in:
+  click Detect and press it. Press to switch, or hold. Only the Proteus's
+  press counts; your keyboard and mouse keep working normally.
+- **Button remaps,** so you don't need Karabiner: turn any Proteus button into
+  a click (mouse buttons 1–32), or a key with ⌘⌥⌃⇧. Holding a click drags, and
+  two quick presses double-click.
 - **Shows the mode** with its menu bar icon (a stick for pointer, arrows for
   scroll), plus [Aurora Glass](https://auroraglass.app) if installed, or its
   own Liquid Glass pop-up.
@@ -76,7 +82,6 @@ What it does:
   screen if a display is unplugged.
 - **Sounds, if you want them:** off by default; pick a sound for each mode.
 
-It doesn't remap buttons; map clicks (X, Y and so on) in the Proteus app itself.
 Use the app *or* the Karabiner rule, not both: Karabiner takes over the
 Proteus, so the app can't see it. Build it yourself with `app/build.sh`
 (`--release` signs and notarizes).

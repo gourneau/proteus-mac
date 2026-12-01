@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
 
         if !live.inputMonitoring || !live.accessibility { showSetup() }
+        else if UserDefaults.standard.string(forKey: "startPane") != nil { showSettings() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
