@@ -42,14 +42,14 @@ below.
 <img src="docs/proteus-scroll-icon.png" width="96" alt="Proteus Scroll icon" align="right">
 
 On a Mac where you can't install Karabiner (a work Mac that blocks system
-extensions, say), use the free, open-source menu bar app in [`app/`](app/).
+extensions, say), use the free, open-source menu bar app in [`app/`](app/) (macOS 26 Tahoe or later).
 It needs no driver or extension, only two standard permissions, and a setup
 window walks you through them.
 
 1. Download **ProteusScroll.zip** from
    [Releases](https://github.com/gourneau/proteus-mac/releases/latest), unzip
    it and move **Proteus Scroll** to Applications. It's signed and notarized,
-   for Apple silicon and Intel Macs on macOS 13 or later.
+   for Apple silicon and Intel Macs on macOS 26 Tahoe or later.
 2. Open it and follow the setup window: allow **Input Monitoring** and
    **Accessibility**, then connect the Proteus in HID mode with the stick as
    mouse and the mode button on Backspace.
@@ -66,11 +66,17 @@ What it does:
   your keyboard's key still types.
 - **Shows the mode** with its menu bar icon (a stick for pointer, arrows for
   scroll), plus [Aurora Glass](https://auroraglass.app) if installed, or its
-  own pop-up badge, and an optional sound.
-- **Settings window** with a live stick preview, sideways scrolling, direction
-  lock, reverse direction and open at login.
+  own Liquid Glass pop-up.
+- **Optional volume control.** Switch the stick to control the system volume
+  instead: push up for louder, down for quieter, faster the further you push.
+- **Settings window** in the macOS 26 style, with a live stick preview,
+  sideways scrolling, direction lock, reverse direction and open at login.
+- **Works across displays.** Scrolling goes to the window under the pointer,
+  the pop-up appears on the display you're using, and windows move back onto a
+  screen if a display is unplugged.
+- **Sounds, if you want them:** off by default; pick a sound for each mode.
 
-It only does the toggle; map clicks (X, Y and so on) in the Proteus app itself.
+It doesn't remap buttons; map clicks (X, Y and so on) in the Proteus app itself.
 Use the app *or* the Karabiner rule, not both: Karabiner takes over the
 Proteus, so the app can't see it. Build it yourself with `app/build.sh`
 (`--release` signs and notarizes).
@@ -113,4 +119,7 @@ rule and the device entries in Karabiner's settings.
 
 ## License
 
-[MIT](LICENSE). Use it, change it, share it.
+[Apache License 2.0](LICENSE). Use it, change it and share it, in free or paid
+projects. The one thing it asks: keep the credit. If you share the app or
+something built from this code, include the [NOTICE](NOTICE) file, which
+credits Joshua Gourneau and links back here.

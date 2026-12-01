@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Joshua Gourneau
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Joshua Gourneau
 //
 // Reads the Proteus, turns its stick into scrolling while scroll mode is on, and
 // keeps its mode button from typing.
@@ -40,7 +40,7 @@ final class Engine {
         didSet {
             guard scrollMode != oldValue else { return }
             live.set(\.scrollMode, scrollMode)
-            holdTime = 0; remX = 0; remY = 0
+            holdTime = 0; remX = 0; remY = 0; remV = 0
             updateTicker()
             onModeChange?(scrollMode)
         }
@@ -55,7 +55,7 @@ final class Engine {
     // Stick
     private var rawX = 0.0, rawY = 0.0, lastX = 0.0, lastY = 0.0
     private var lastMove = 0.0, lastReport = 0.0, reportInterval = 0.02
-    private var holdTime = 0.0, remX = 0.0, remY = 0.0, lastTick = 0.0, lastPublish = 0.0
+    private var holdTime = 0.0, remX = 0.0, remY = 0.0, remV = 0.0, lastTick = 0.0, lastPublish = 0.0
     private var ticker: Timer?
 
     // MARK: Setup
@@ -177,6 +177,26 @@ final class Engine {
             }
             speed = pow(t, prefs.curve) * prefs.topSpeed * boost
 
+            if prefs.stickAction == .volume {
+                // Up for louder, down for quieter; the further you push, the faster.
+                let rate = pow(t, prefs.curve) * prefs.volumeRate / 100 * boost   // fraction per second
+                speed = rate * 100
+                if scrollMode, abs(ny) >= abs(nx) {
+                    let change = (ny < 0 ? 1 : -1) * (prefs.reverse ? -1 : 1) * rate * dt
+                    if let level = SystemVolume.get(), SystemVolume.set(level + Float(change)) {
+                        HUD.shared.showLevel(SystemVolume.get() ?? level)
+                    } else {
+                        remV += change * 64   // fall back to 1/64 volume key steps
+                        while abs(remV) >= 1 {
+                            Media.volumeStep(up: remV > 0)
+                            remV -= remV > 0 ? 1 : -1
+                        }
+                    }
+                }
+                publishPreview(now, nx, ny, speed, boost)
+                return
+            }
+
             var ux = prefs.horizontal ? nx : 0, uy = ny
             if prefs.horizontal, prefs.axisLock { if abs(uy) >= abs(ux) { ux = 0 } else { uy = 0 } }
             let len = (ux * ux + uy * uy).squareRoot()
@@ -191,10 +211,13 @@ final class Engine {
             holdTime = 0
         }
 
-        if previewing, now - lastPublish > 1.0 / 30 {
-            lastPublish = now
-            live.set(\.stick, CGPoint(x: nx, y: ny)); live.set(\.speed, speed); live.set(\.boost, boost)
-        }
+        publishPreview(now, nx, ny, speed, boost)
+    }
+
+    private func publishPreview(_ now: Double, _ nx: Double, _ ny: Double, _ speed: Double, _ boost: Double) {
+        guard previewing, now - lastPublish > 1.0 / 30 else { return }
+        lastPublish = now
+        live.set(\.stick, CGPoint(x: nx, y: ny)); live.set(\.speed, speed); live.set(\.boost, boost)
     }
 
     private func postScroll() {
@@ -203,6 +226,8 @@ final class Engine {
         remX -= Double(wx); remY -= Double(wy)
         guard let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
                               wheel1: wy, wheel2: wx, wheel3: 0) else { return }
+        // Aim at the window under the pointer, on whichever display that is.
+        if let here = CGEvent(source: nil)?.location { e.location = here }
         e.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
         e.setIntegerValueField(.eventSourceUserData, value: ourMarker)
         e.post(tap: .cghidEventTap)

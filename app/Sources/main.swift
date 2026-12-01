@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Joshua Gourneau
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Joshua Gourneau
 //
 // Proteus Scroll: a menu bar app that turns the Byowave Proteus's stick into an
 // analog scroll wheel at the press of its mode button. See Engine.swift.
@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var settingsWindow: NSWindow?
     private var setupWindow: NSWindow?
     private var watchers = Set<AnyCancellable>()
-    private var shownIcon: (scroll: Bool, ready: Bool)?
+    private var shownIcon: (on: Bool, volume: Bool, ready: Bool)?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let menu = NSMenu()
@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         statusItem.menu = menu
 
         engine.onModeChange = { scroll in Feedback.modeChanged(scroll: scroll) }
-        live.objectWillChange
+        live.objectWillChange.merge(with: Prefs.shared.objectWillChange)
             .sink { [weak self] in DispatchQueue.main.async { self?.updateIcon() } }
             .store(in: &watchers)
 
@@ -34,6 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.engine.refresh() }
         RunLoop.main.add(timer, forMode: .common)
 
+        // Displays come and go (and get rearranged); keep our windows on a screen.
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            for w in [self?.settingsWindow, self?.setupWindow].compactMap({ $0 }) where w.isVisible {
+                Screens.keepOnScreen(w)
+            }
+        }
+
         if !live.inputMonitoring || !live.accessibility { showSetup() }
     }
 
@@ -43,10 +51,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func updateIcon() {
-        let state = (scroll: live.scrollMode, ready: live.ready && live.connected)
+        let action = Prefs.shared.stickAction
+        let state = (on: live.scrollMode, volume: action == .volume, ready: live.ready && live.connected)
         guard shownIcon == nil || shownIcon! != state else { return }
         shownIcon = state
-        statusItem.button?.image = MenuIcon.image(scroll: state.scroll, ready: state.ready)
+        statusItem.button?.image = MenuIcon.image(on: state.on, action: action, ready: state.ready)
     }
 
     // MARK: Menu
@@ -55,9 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.removeAllItems()
         let status = !live.ready ? "Needs setup"
             : !live.connected ? "Proteus not connected"
-            : live.scrollMode ? "Scroll mode" : "Pointer mode"
+            : live.scrollMode ? "\(Prefs.shared.stickAction.modeName) mode" : "Pointer mode"
         menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
-        item(menu, "Scroll mode", #selector(toggleMode), key: "").state = live.scrollMode ? .on : .off
+        item(menu, "\(Prefs.shared.stickAction.modeName) mode", #selector(toggleMode), key: "").state = live.scrollMode ? .on : .off
         menu.addItem(.separator())
         if !live.ready { item(menu, "Finish setup…", #selector(openSetup), key: "") }
         item(menu, "Settings…", #selector(openSettings), key: ",")
@@ -81,7 +90,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func showSettings() {
         if settingsWindow == nil {
-            settingsWindow = window("Proteus Scroll Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }))
+            let w = window("Proteus Scroll Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
+                           autosave: "ProteusScrollSettings", resizable: true)
+            w.setContentSize(NSSize(width: 820, height: 600))
+            w.contentMinSize = NSSize(width: 760, height: 520)
+            w.toolbarStyle = .unified
+            settingsWindow = w
         }
         engine.previewing = true
         present(settingsWindow!)
@@ -89,23 +103,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func showSetup() {
         if setupWindow == nil {
-            setupWindow = window("Proteus Scroll Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() }))
+            setupWindow = window("Proteus Scroll Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() }),
+                                 autosave: "ProteusScrollSetup", resizable: true)
         }
         present(setupWindow!)
     }
 
-    private func window<V: View>(_ title: String, _ view: V) -> NSWindow {
-        let w = NSWindow(contentViewController: NSHostingController(rootView: view))
+    private func window<V: View>(_ title: String, _ view: V, autosave: String, resizable: Bool) -> NSWindow {
+        let host = NSHostingController(rootView: view)
+        host.sceneBridgingOptions = [.title, .toolbars]
+        let w = NSWindow(contentViewController: host)
         w.title = title
-        w.styleMask = [.titled, .closable]
+        w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+        if resizable { w.styleMask.insert(.resizable) }
+        w.titlebarAppearsTransparent = true
         w.isReleasedWhenClosed = false
         w.delegate = self
-        w.center()
+        // Open where the user is the first time; after that, wherever they left it.
+        if !w.setFrameUsingName(autosave) { Screens.center(w, on: Screens.underPointer()) }
+        w.setFrameAutosaveName(autosave)
         return w
     }
 
     private func present(_ w: NSWindow) {
-        NSApp.activate(ignoringOtherApps: true)
+        if !w.isVisible { Screens.keepOnScreen(w) }
+        NSApp.activate()
         w.makeKeyAndOrderFront(nil)
     }
 

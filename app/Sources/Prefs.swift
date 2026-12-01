@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Joshua Gourneau
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Joshua Gourneau
 //
 // Settings (saved in UserDefaults) and live state shown in the windows.
 
@@ -64,6 +64,14 @@ enum Indicator: String, CaseIterable, Identifiable {
     }
 }
 
+/// What the stick does while the mode is on.
+enum StickAction: String, CaseIterable, Identifiable {
+    case scroll, volume
+    var id: String { rawValue }
+    var title: String { self == .scroll ? "Scrolling" : "System volume" }
+    var modeName: String { self == .scroll ? "Scroll" : "Volume" }
+}
+
 enum HUDPlace: String, CaseIterable {
     case pointer, bottom
 }
@@ -88,7 +96,12 @@ final class Prefs: ObservableObject {
         "stickMax": 8.0,         // largest per-report movement seen; learned automatically
         "indicator": Indicator.automatic.rawValue,
         "hudPlace": HUDPlace.pointer.rawValue,
-        "sound": false,
+        "stickAction": StickAction.scroll.rawValue,
+        "volumeRate": 40.0,      // percent of the range per second at full tilt
+        "sound": false,          // off by default
+        "soundScroll": "Tink",
+        "soundPointer": "Pop",
+        "soundVolume": 0.5,
     ]
 
     @Published var toggleKey: ToggleKey { didSet { d.set(toggleKey.rawValue, forKey: "toggleKey") } }
@@ -106,13 +119,19 @@ final class Prefs: ObservableObject {
     @Published var stickMax: Double { didSet { d.set(stickMax, forKey: "stickMax") } }
     @Published var indicator: Indicator { didSet { d.set(indicator.rawValue, forKey: "indicator") } }
     @Published var hudPlace: HUDPlace { didSet { d.set(hudPlace.rawValue, forKey: "hudPlace") } }
+    @Published var stickAction: StickAction { didSet { d.set(stickAction.rawValue, forKey: "stickAction") } }
+    @Published var volumeRate: Double { didSet { d.set(volumeRate, forKey: "volumeRate") } }
     @Published var sound: Bool { didSet { d.set(sound, forKey: "sound") } }
+    @Published var soundScroll: String { didSet { d.set(soundScroll, forKey: "soundScroll") } }
+    @Published var soundPointer: String { didSet { d.set(soundPointer, forKey: "soundPointer") } }
+    @Published var soundVolume: Double { didSet { d.set(soundVolume, forKey: "soundVolume") } }
 
     private init() {
         d.register(defaults: Self.factory)
         toggleKey = .backspace; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
+        soundScroll = ""; soundPointer = ""; soundVolume = 0; stickAction = .scroll; volumeRate = 0
         load()
     }
 
@@ -132,7 +151,12 @@ final class Prefs: ObservableObject {
         boostRamp = d.double(forKey: "boostRamp")
         maxBoost = d.double(forKey: "maxBoost")
         stickMax = d.double(forKey: "stickMax")
+        stickAction = StickAction(rawValue: d.string(forKey: "stickAction") ?? "") ?? .scroll
+        volumeRate = d.double(forKey: "volumeRate")
         sound = d.bool(forKey: "sound")
+        soundScroll = d.string(forKey: "soundScroll") ?? "Tink"
+        soundPointer = d.string(forKey: "soundPointer") ?? "Pop"
+        soundVolume = d.double(forKey: "soundVolume")
     }
 
     /// Restore everything except the learned stick range.

@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Joshua Gourneau
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Joshua Gourneau
 //
 // Draws the app icon at 1024×1024: a thumbstick on a rounded block, with scroll
 // arrows, on an aurora gradient.   swift icon.swift out.png

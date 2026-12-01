@@ -1,6 +1,6 @@
 #!/bin/bash
-# SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Joshua Gourneau
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Joshua Gourneau
 #
 # Build Proteus Scroll.app (universal: Apple silicon + Intel).
 #
@@ -26,7 +26,7 @@ done
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 
 for arch in arm64 x86_64; do
-  swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" Sources/*.swift -o "build/ProteusScroll-$arch"
+  swiftc -O -swift-version 5 -target "$arch-apple-macos26.0" Sources/*.swift -o "build/ProteusScroll-$arch"
 done
 lipo -create build/ProteusScroll-arm64 build/ProteusScroll-x86_64 -output "$BIN"
 rm build/ProteusScroll-*

@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Joshua Gourneau
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Joshua Gourneau
 //
 // How a mode change is shown: menu bar icons, the pop-up badge, Aurora Glass, a sound.
 
@@ -30,6 +30,16 @@ enum MenuIcon {
         img.accessibilityDescription = scroll ? "Proteus Scroll: scroll mode" : "Proteus Scroll: pointer mode"
         return img
     }
+
+    /// The icon for the current mode, including the volume action.
+    static func image(on: Bool, action: StickAction, ready: Bool) -> NSImage {
+        guard on, action == .volume else { return image(scroll: on, ready: ready) }
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        let img = NSImage(systemSymbolName: "speaker.wave.2.circle", accessibilityDescription: "Proteus Scroll: volume mode")!
+            .withSymbolConfiguration(config)!
+        img.isTemplate = true
+        return img
+    }
 }
 
 enum Aurora {
@@ -51,61 +61,106 @@ enum Aurora {
     }
 }
 
-/// A small badge that appears for a moment and fades, like the volume HUD but tiny.
+/// A small Liquid Glass badge that appears for a moment on the display the
+/// pointer is on, then fades. Shows over full-screen apps and in every Space.
 final class HUD {
     static let shared = HUD()
     private var panel: NSPanel?
     private var hideWork: DispatchWorkItem?
+    private var levelBar: NSProgressIndicator?
+    private var levelIcon: NSImageView?
+    private var lastLevelDraw = 0.0
 
+    /// "Scroll" / "Volume" / "Pointer" after a mode change.
     func show(scroll: Bool, place: HUDPlace) {
+        let action = Prefs.shared.stickAction
+        let icon = NSImageView(image: MenuIcon.image(on: scroll, action: action, ready: true))
+        icon.contentTintColor = .labelColor
+        let label = NSTextField(labelWithString: scroll ? action.modeName : "Pointer")
+        label.font = .systemFont(ofSize: 14, weight: .semibold)
+        levelBar = nil; levelIcon = nil
+        present(NSStackView(views: [icon, label]), place: place)
+    }
+
+    /// A volume level bar while the stick changes the volume. Stays put while it
+    /// updates, and fades once the changes stop.
+    func showLevel(_ level: Float) {
+        let now = CACurrentMediaTime()
+        if let bar = levelBar, let icon = levelIcon, panel?.isVisible == true {
+            if now - lastLevelDraw > 1.0 / 30 {
+                lastLevelDraw = now
+                bar.doubleValue = Double(level) * 100
+                icon.image = speaker(level)
+            }
+            scheduleHide()
+            return
+        }
+        lastLevelDraw = now
+        let icon = NSImageView(image: speaker(level))
+        icon.contentTintColor = .labelColor
+        icon.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        let bar = NSProgressIndicator()
+        bar.style = .bar
+        bar.isIndeterminate = false
+        bar.minValue = 0; bar.maxValue = 100
+        bar.doubleValue = Double(level) * 100
+        bar.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        levelBar = bar; levelIcon = icon
+        present(NSStackView(views: [icon, bar]), place: Prefs.shared.hudPlace)
+    }
+
+    private func speaker(_ level: Float) -> NSImage {
+        let name = level <= 0 ? "speaker.slash.fill" : level < 0.34 ? "speaker.wave.1.fill"
+            : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+        return NSImage(systemSymbolName: name, accessibilityDescription: "Volume")!
+    }
+
+    private func present(_ stack: NSStackView, place: HUDPlace) {
+        guard let screen = Screens.underPointer() else { return }
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        let host = panel.contentView!
-        host.subviews.forEach { $0.removeFromSuperview() }
-
-        let icon = NSImageView(image: MenuIcon.image(scroll: scroll, ready: true))
-        icon.contentTintColor = .labelColor
-        icon.symbolConfiguration = nil
-        let label = NSTextField(labelWithString: scroll ? "Scroll" : "Pointer")
-        label.font = .systemFont(ofSize: 14, weight: .semibold)
-        let stack = NSStackView(views: [icon, label])
-        stack.spacing = 7
-        stack.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 14)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        host.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: host.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: host.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: host.bottomAnchor),
-        ])
+        stack.spacing = 8
+        stack.alignment = .centerY
+        stack.edgeInsets = NSEdgeInsets(top: 9, left: 14, bottom: 9, right: 16)
         let size = stack.fittingSize
-        panel.setContentSize(size)
-        panel.setFrameOrigin(origin(for: size, place: place))
 
-        hideWork?.cancel()
+        let glass = NSGlassEffectView(frame: NSRect(origin: .zero, size: size))
+        glass.cornerRadius = size.height / 2
+        stack.frame = glass.bounds
+        stack.autoresizingMask = [.width, .height]
+        glass.contentView = stack
+        panel.contentView = glass
+        panel.setContentSize(size)
+
+        let mouse = NSEvent.mouseLocation, vf = screen.visibleFrame
+        let wanted = place == .pointer
+            ? NSPoint(x: mouse.x + 18, y: mouse.y - size.height - 18)
+            : NSPoint(x: vf.midX - size.width / 2, y: vf.minY + 80)
+        panel.setFrameOrigin(Screens.clamp(wanted, size: size, in: vf))
         panel.alphaValue = 1
         panel.orderFrontRegardless()
-        let work = DispatchWorkItem { [weak panel] in
-            NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; panel?.animator().alphaValue = 0 },
-                                                 completionHandler: { panel?.orderOut(nil) })
+        scheduleHide()
+    }
+
+    private var generation = 0
+
+    private func scheduleHide() {
+        hideWork?.cancel()
+        generation += 1
+        let mine = generation
+        panel?.alphaValue = 1
+        let work = DispatchWorkItem { [weak self] in
+            guard let panel = self?.panel else { return }
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; panel.animator().alphaValue = 0 },
+                                                 completionHandler: { [weak self] in
+                // Shown again while fading? Then leave it up.
+                guard let self, self.generation == mine else { return }
+                panel.orderOut(nil)
+                self.levelBar = nil; self.levelIcon = nil
+            })
         }
         hideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
-    }
-
-    private func origin(for size: NSSize, place: HUDPlace) -> NSPoint {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main!
-        let f = screen.visibleFrame
-        var p: NSPoint
-        switch place {
-        case .pointer: p = NSPoint(x: mouse.x + 18, y: mouse.y - size.height - 18)
-        case .bottom: p = NSPoint(x: f.midX - size.width / 2, y: f.minY + 80)
-        }
-        p.x = min(max(p.x, f.minX + 8), f.maxX - size.width - 8)
-        p.y = min(max(p.y, f.minY + 8), f.maxY - size.height - 8)
-        return p
     }
 
     private func makePanel() -> NSPanel {
@@ -114,29 +169,54 @@ final class HUD {
         p.level = .statusBar
         p.isOpaque = false
         p.backgroundColor = .clear
-        p.hasShadow = true
+        p.hasShadow = false   // the glass draws its own
         p.ignoresMouseEvents = true
-        p.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
-        let blur = NSVisualEffectView()
-        blur.material = .hudWindow
-        blur.state = .active
-        blur.wantsLayer = true
-        blur.layer?.cornerRadius = 12
-        blur.layer?.masksToBounds = true
-        p.contentView = blur
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         return p
+    }
+}
+
+/// The Mac's alert sounds, plus any the user added to ~/Library/Sounds.
+enum Sounds {
+    static let folders = ["/System/Library/Sounds", NSHomeDirectory() + "/Library/Sounds", "/Library/Sounds"]
+    static let extensions: Set<String> = ["aiff", "aif", "caf", "wav", "m4a", "mp3"]
+
+    static var all: [String: URL] {
+        var found: [String: URL] = [:]
+        for folder in folders {
+            let urls = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder),
+                                                                     includingPropertiesForKeys: nil)) ?? []
+            for url in urls where extensions.contains(url.pathExtension.lowercased()) {
+                let name = url.deletingPathExtension().lastPathComponent
+                if found[name] == nil { found[name] = url }
+            }
+        }
+        return found
+    }
+    static var names: [String] { all.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+
+    private static var playing: NSSound?
+    static func play(_ name: String, volume: Double) {
+        guard let url = all[name], let sound = NSSound(contentsOf: url, byReference: true) else { return }
+        playing?.stop()
+        sound.volume = Float(volume)
+        sound.play()
+        playing = sound
     }
 }
 
 enum Feedback {
     static func modeChanged(scroll: Bool) {
         let prefs = Prefs.shared
-        if prefs.sound { NSSound(named: scroll ? "Tink" : "Pop")?.play() }
+        if prefs.sound { Sounds.play(scroll ? prefs.soundScroll : prefs.soundPointer, volume: prefs.soundVolume) }
         switch prefs.indicator {
         case .iconOnly: break
         case .hud: HUD.shared.show(scroll: scroll, place: prefs.hudPlace)
         case .aurora, .automatic:
-            if !Aurora.say(scroll ? "↕ SCROLL" : "MOUSE") { HUD.shared.show(scroll: scroll, place: prefs.hudPlace) }
+            let text = !scroll ? "MOUSE" : prefs.stickAction == .volume ? "🔊 VOLUME" : "↕ SCROLL"
+            if !Aurora.say(text) { HUD.shared.show(scroll: scroll, place: prefs.hudPlace) }
         }
     }
 }
