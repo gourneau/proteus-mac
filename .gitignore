@@ -2,3 +2,4 @@
 *.bak*
 *.plist
 build/
+!app/Info.plist
