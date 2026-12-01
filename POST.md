@@ -66,20 +66,20 @@ Here's a normal minute at my Mac. I point at a text box, click, press the dictat
 
 Byowave's configurator gets you most of the way there. For the rest, scrolling with the thumbstick, custom layers, and turning buttons into mouse clicks, I put two free options in **[my repo](https://github.com/gourneau/proteus-mac)**.
 
-The first is **Proteus Scroll**, a free, open-source Mac menu bar app I wrote for the controller. There are no drivers to install, only two standard macOS permissions that the app walks you through.
+The first is **Proteus Mac**, a free, open-source Mac menu bar app I wrote for the controller. There are no drivers to install, only two standard macOS permissions that the app walks you through.
 
-I built Proteus Scroll with an AI coding agent, and that's the quiet second half of this story. Here's the plain truth: AI agents have made customizing software very easy now. Not effortless, because you still have to test and steer, but easy enough that a custom utility is a weekend project instead of a career. The Proteus gives you hardware made to be rearranged, and coding agents give you software that's just as easy to shape around your habits.
+I built Proteus Mac with an AI coding agent, and that's the quiet second half of this story. Here's the plain truth: AI agents have made customizing software very easy now. Not effortless, because you still have to test and steer, but easy enough that a custom utility is a weekend project instead of a career. The Proteus gives you hardware made to be rearranged, and coding agents give you software that's just as easy to shape around your habits.
 
-![Proteus Scroll](docs/settings-overview.png)
+![Proteus Mac](docs/settings-overview.png)
 
 - **Layers.** One button cycles through layers, and each layer decides what the stick does: move the pointer, scroll, or adjust volume. Every layer can also carry its own button mappings.
 - **Scrolling that matches your thumb.** Nudge the stick and the page creeps. Push it to the edge and it flies, picking up speed the longer you hold it.
 - **Remap anything.** Turn any button into a click, a key, or one of mouse buttons 6 to 32. Because no ordinary mouse has those buttons, they make clean shortcut triggers.
 - **Point and press.** Click Detect, press any button on the Proteus, and the app learns it automatically. You never have to guess what key code it sends.
 
-![Layers in Proteus Scroll](docs/settings-layers.png)
+![Layers in Proteus Mac](docs/settings-layers.png)
 
-The second option is **Karabiner-Elements**, which is still a great choice if you already run it. My repo includes a ready-made rule scoped strictly to the Proteus: one button toggles the stick between pointer and scroll wheel, while X, Y, Space, and Down map to clicks and Enter. Pick either Proteus Scroll or Karabiner-Elements, not both.
+The second option is **Karabiner-Elements**, which is still a great choice if you already run it. My repo includes a ready-made rule scoped strictly to the Proteus: one button toggles the stick between pointer and scroll wheel, while X, Y, Space, and Down map to clicks and Enter. Pick either Proteus Mac or Karabiner-Elements, not both.
 
 ## A few things I learned
 

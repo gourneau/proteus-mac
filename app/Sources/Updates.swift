@@ -20,7 +20,7 @@ enum Updates {
     static func check(_ done: @escaping (Result<Release?, Error>) -> Void) {
         var request = URLRequest(url: api, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("ProteusScroll", forHTTPHeaderField: "User-Agent")
+        request.setValue("ProteusMac", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { data, _, error in
             let result: Result<Release?, Error>
             if let error {
@@ -45,13 +45,13 @@ enum Updates {
     static func download(_ release: Release, _ done: @escaping (Result<URL, Error>) -> Void) {
         guard let zip = release.zip else { done(.failure(URLError(.fileDoesNotExist))); return }
         var request = URLRequest(url: zip, timeoutInterval: 120)
-        request.setValue("ProteusScroll", forHTTPHeaderField: "User-Agent")
+        request.setValue("ProteusMac", forHTTPHeaderField: "User-Agent")
         URLSession.shared.downloadTask(with: request) { temp, response, error in
             let result: Result<URL, Error>
             if let error { result = .failure(error) }
             else if let temp, (response as? HTTPURLResponse)?.statusCode == 200 {
                 let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-                let dest = downloads.appendingPathComponent("ProteusScroll-\(release.version).zip")
+                let dest = downloads.appendingPathComponent("ProteusMac-\(release.version).zip")
                 do {
                     try? FileManager.default.removeItem(at: dest)
                     try FileManager.default.moveItem(at: temp, to: dest)

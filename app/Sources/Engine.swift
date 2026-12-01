@@ -113,6 +113,12 @@ final class Engine {
     private var lastActivity = -100.0   // last time the Proteus sent anything
     private var badgeAt = CGPoint(x: -1, y: -1)
 
+    // The Proteus's mouse interfaces (when separate from its keyboard), and the ones
+    // we're holding exclusively right now.
+    private var pointerDevices: [IOHIDDevice] = []
+    private var seized: [IOHIDDevice] = []
+    private var warping = false
+
     // App switcher and Spaces layers: a firm flick is one step; holding repeats.
     private var stepKey: (horizontal: Bool, dir: Int)?
     private var stepArmed = true, nextRepeat = 0.0
@@ -142,11 +148,14 @@ final class Engine {
         IOHIDManagerSetDeviceMatching(m, [kIOHIDVendorIDKey: byowaveVendor,
                                           kIOHIDProductIDKey: proteusHIDProduct] as CFDictionary)
         let me = Unmanaged.passUnretained(self).toOpaque()
-        IOHIDManagerRegisterDeviceMatchingCallback(m, { ctx, _, _, _ in
-            Unmanaged<Engine>.fromOpaque(ctx!).takeUnretainedValue().devices += 1
-        }, me)
-        IOHIDManagerRegisterDeviceRemovalCallback(m, { ctx, _, _, _ in
+        IOHIDManagerRegisterDeviceMatchingCallback(m, { ctx, _, _, device in
             let engine = Unmanaged<Engine>.fromOpaque(ctx!).takeUnretainedValue()
+            if Engine.isPointerOnly(device) { engine.pointerDevices.append(device) }
+            engine.devices += 1
+        }, me)
+        IOHIDManagerRegisterDeviceRemovalCallback(m, { ctx, _, _, device in
+            let engine = Unmanaged<Engine>.fromOpaque(ctx!).takeUnretainedValue()
+            engine.pointerDevices.removeAll { $0 == device }
             engine.devices = max(0, engine.devices - 1)
         }, me)
         IOHIDManagerRegisterInputValueCallback(m, { ctx, _, _, value in
@@ -460,21 +469,71 @@ final class Engine {
     }
 
     /// Freeze the Proteus's pointer in stick layers (if the lock is on); thaw it otherwise.
+    /// Keep the pointer still in stick layers (see PointerFreeze.swift); let it go otherwise.
     func updateFreeze() {
         if action != .pointer, prefs.lockPointer, devices > 0 {
-            live.set(\.pointerFrozen, PointerFreeze.freeze())
+            if seizePointer() {
+                if warping { WarpSuppression.release(); warping = false }
+            } else if !warping {
+                WarpSuppression.engage(); warping = true
+            }
+            live.set(\.pointerFrozen, !seized.isEmpty)
         } else {
-            if PointerFreeze.frozen { PointerFreeze.thaw() }
+            releasePointer()
+            if warping { WarpSuppression.release(); warping = false }
             live.set(\.pointerFrozen, false)
         }
+        if action != .pointer, prefs.hidePointer, devices > 0 { PointerVisibility.hide() } else { PointerVisibility.show() }
     }
 
-    /// Put the pointer back at the anchor if the stick moved it (backup for the freeze).
+    /// Let go of everything (on quit).
+    func releaseAll() {
+        releaseCommand()
+        releasePointer()
+        if warping { WarpSuppression.release(); warping = false }
+        PointerVisibility.show()
+    }
+
+    /// A mouse that isn't also a keyboard: macOS lets a normal app seize those.
+    static func isPointerOnly(_ device: IOHIDDevice) -> Bool {
+        let mouse = IOHIDDeviceConformsTo(device, 0x01, 0x02) || IOHIDDeviceConformsTo(device, 0x01, 0x01)
+        let keys = IOHIDDeviceConformsTo(device, 0x01, 0x06) || IOHIDDeviceConformsTo(device, 0x01, 0x07)
+        return mouse && !keys
+    }
+
+    /// Open the Proteus's mouse exclusively, so macOS gets no movement from it.
+    private func seizePointer() -> Bool {
+        if !seized.isEmpty { return true }
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        for device in pointerDevices {
+            let service = IOHIDDeviceGetService(device)
+            guard service != 0, let d = IOHIDDeviceCreate(kCFAllocatorDefault, service) else { continue }
+            IOHIDDeviceRegisterInputValueCallback(d, { ctx, _, _, value in
+                Unmanaged<Engine>.fromOpaque(ctx!).takeUnretainedValue().hidValue(value)
+            }, me)
+            IOHIDDeviceScheduleWithRunLoop(d, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+            if IOHIDDeviceOpen(d, IOOptionBits(kIOHIDOptionsTypeSeizeDevice)) == kIOReturnSuccess {
+                seized.append(d)
+            } else {
+                IOHIDDeviceUnscheduleFromRunLoop(d, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+            }
+        }
+        return !seized.isEmpty
+    }
+
+    private func releasePointer() {
+        for d in seized {
+            IOHIDDeviceClose(d, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
+            IOHIDDeviceUnscheduleFromRunLoop(d, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+        }
+        seized.removeAll()
+    }
+
+    /// Put the pointer back at the anchor. With event suppression on, doing this on
+    /// every movement keeps it completely still (no-op while the mouse is seized).
     private func holdPointer() {
-        guard let here = CGEvent(source: nil)?.location,
-              abs(here.x - anchor.x) > 0.5 || abs(here.y - anchor.y) > 0.5 else { return }
+        guard seized.isEmpty else { return }
         CGWarpMouseCursorPosition(anchor)
-        CGAssociateMouseAndMouseCursorPosition(1)   // no input pause after the warp
     }
 
     private func updateBadge() {

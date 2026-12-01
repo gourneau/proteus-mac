@@ -45,7 +45,7 @@ enum MenuIcon {
             return true
         }
         img.isTemplate = true
-        img.accessibilityDescription = "Proteus Scroll: stick \(action.title.lowercased())"
+        img.accessibilityDescription = "Proteus Mac: stick \(action.title.lowercased())"
         return img
     }
 }

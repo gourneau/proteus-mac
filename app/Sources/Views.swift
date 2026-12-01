@@ -41,7 +41,7 @@ enum Pane: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     var openSetup: () -> Void
-    // `open -a "Proteus Scroll" --args -startPane buttons` opens a page directly (handy for screenshots).
+    // `open -a "Proteus Mac" --args -startPane buttons` opens a page directly (handy for screenshots).
     @State private var pane: Pane? = Pane(rawValue: UserDefaults.standard.string(forKey: "startPane") ?? "") ?? .overview
 
     var body: some View {
@@ -90,7 +90,7 @@ struct OverviewPane: View {
                 VStack(spacing: 12) {
                     Image(nsImage: NSApp.applicationIconImage)
                         .resizable().frame(width: 96, height: 96)
-                    Text("Proteus Scroll").font(.largeTitle.weight(.semibold))
+                    Text("Proteus Mac").font(.largeTitle.weight(.semibold))
                     HStack(spacing: 8) {
                         Circle().fill(color).frame(width: 9, height: 9)
                         Text(status).font(.callout.weight(.medium))
@@ -209,14 +209,15 @@ struct ScrollingPane: View {
                 Toggle("Keep the pointer still while scrolling", isOn: $prefs.lockPointer)
                 Toggle("Show a scroll badge next to the pointer", isOn: $prefs.pointerBadge)
                     .disabled(!prefs.lockPointer)
+                Toggle("Hide the pointer while scrolling", isOn: $prefs.hidePointer)
             } header: {
                 Text("Pointer")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("In scroll and volume layers the pointer stays where it is, so the page under it doesn't change. Your trackpad still moves it. The badge stands in for a scroll cursor.")
                     if live.action != .pointer, prefs.lockPointer {
-                        Text(live.pointerFrozen ? "Now: the Proteus's pointer is frozen at the source."
-                                                : "Now: using the fallback (the pointer is put back after it moves).")
+                        Text(live.pointerFrozen ? "Now: holding the Proteus's mouse, so it can't move the pointer."
+                                                : "Now: putting the pointer back on every movement (the Proteus's mouse can't be held on its own).")
                     }
                 }
             }
@@ -819,7 +820,7 @@ struct SetupView: View {
         VStack(spacing: 22) {
             VStack(spacing: 8) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 80, height: 80)
-                Text("Set Up Proteus Scroll").font(.title.weight(.semibold))
+                Text("Set Up Proteus Mac").font(.title.weight(.semibold))
                 Text("Three steps. Each one checks itself off as you go.")
                     .foregroundStyle(.secondary)
             }
@@ -827,10 +828,10 @@ struct SetupView: View {
 
             VStack(spacing: 12) {
                 Step(number: 1, done: live.inputMonitoring && live.hidOpen, title: "Allow Input Monitoring",
-                     detail: "Lets Proteus Scroll read the Proteus's stick and buttons, so it can tell them apart from your keyboard and trackpad. It only listens to the Proteus, and never records or sends anything.") {
+                     detail: "Lets Proteus Mac read the Proteus's stick and buttons, so it can tell them apart from your keyboard and trackpad. It only listens to the Proteus, and never records or sends anything.") {
                     if live.inputMonitoring && !live.hidOpen {
                         Text("Allowed. macOS needs the app to restart to finish.").font(.callout)
-                        Button("Restart Proteus Scroll") { AppDelegate.relaunch() }.buttonStyle(.glassProminent)
+                        Button("Restart Proteus Mac") { AppDelegate.relaunch() }.buttonStyle(.glassProminent)
                     } else {
                         Button("Open Input Monitoring Settings") {
                             // Ask first: that's what adds the app to the list. Open Settings a
@@ -844,7 +845,7 @@ struct SetupView: View {
                 }
 
                 Step(number: 2, done: live.accessibility && live.tapOn, title: "Allow Accessibility",
-                     detail: "Lets Proteus Scroll turn the stick's movement into scrolling, and stop the mode button from typing.") {
+                     detail: "Lets Proteus Mac turn the stick's movement into scrolling, and stop the mode button from typing.") {
                     Button("Open Accessibility Settings") {
                         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
                         openPrivacy("Privacy_Accessibility")
@@ -917,10 +918,10 @@ struct StatusLine: View {
 struct NotInListHelp: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Turn on Proteus Scroll in the list. Not there? Click + and choose it, or drag it in from Finder:")
+            Text("Turn on Proteus Mac in the list. Not there? Click + and choose it, or drag it in from Finder:")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Show Proteus Scroll in Finder") {
+            Button("Show Proteus Mac in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
             }
             .buttonStyle(.glass)

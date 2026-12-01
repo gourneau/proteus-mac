@@ -54,6 +54,7 @@ final class Prefs: ObservableObject {
         "blockUnmapped": true,   // swallow Proteus keys that aren't remapped (no stray typing or beeps)
         "lockPointer": true,     // keep the pointer still in scroll and volume layers
         "pointerBadge": false,   // a small scroll badge next to the locked pointer
+        "hidePointer": false,    // hide the pointer in stick layers
         "checkUpdates": true,    // look for a newer release on GitHub once a day
         "sound": false,          // off by default
         "soundVolume": 0.5,
@@ -94,6 +95,9 @@ final class Prefs: ObservableObject {
     @Published var lockPointer: Bool {
         didSet { guard !loading else { return }; d.set(lockPointer, forKey: "lockPointer"); Engine.shared.updateFreeze() }
     }
+    @Published var hidePointer: Bool {
+        didSet { guard !loading else { return }; d.set(hidePointer, forKey: "hidePointer"); Engine.shared.updateFreeze() }
+    }
     @Published var pointerBadge: Bool { didSet { guard !loading else { return }; d.set(pointerBadge, forKey: "pointerBadge") } }
     @Published var sound: Bool { didSet { guard !loading else { return }; d.set(sound, forKey: "sound") } }
     @Published var soundVolume: Double { didSet { guard !loading else { return }; d.set(soundVolume, forKey: "soundVolume") } }
@@ -103,7 +107,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = false; blockUnmapped = true; checkUpdates = true
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = false; hidePointer = false; blockUnmapped = true; checkUpdates = true
         load()
     }
 
@@ -148,6 +152,7 @@ final class Prefs: ObservableObject {
         blockUnmapped = d.bool(forKey: "blockUnmapped")
         checkUpdates = d.bool(forKey: "checkUpdates")
         pointerBadge = d.bool(forKey: "pointerBadge")
+        hidePointer = d.bool(forKey: "hidePointer")
         sound = d.bool(forKey: "sound")
         if let data = d.data(forKey: "layers"), let saved = try? JSONDecoder().decode([Layer].self, from: data), !saved.isEmpty {
             layers = saved

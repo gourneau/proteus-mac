@@ -4,11 +4,11 @@ Both options in this repository rely on the Proteus controller's **HID mode**. O
 
 Mappings live on the controller itself and are edited in the [Proteus web app](https://proteusapp.byowave.com/proteus) over the **charger cable** (`366c:0002`), because Chrome's WebHID hides keyboard and mouse devices when the dongle is in HID mode.
 
-Use either **Proteus Scroll** or **Karabiner-Elements**, not both. Karabiner takes exclusive control of the Proteus dongle, so Proteus Scroll cannot read it while Karabiner is managing the device.
+Use either **Proteus Mac** or **Karabiner-Elements**, not both. Karabiner takes exclusive control of the Proteus dongle, so Proteus Mac cannot read it while Karabiner is managing the device.
 
-## Option 1: Proteus Scroll (menu bar app)
+## Option 1: Proteus Mac (menu bar app)
 
-Proteus Scroll needs no driver or system extension. It combines two standard macOS permissions — **Input Monitoring** and **Accessibility** — to distinguish the Proteus from your regular keyboard and mouse, rewrite its events, and drive smooth analog scrolling and volume control.
+Proteus Mac needs no driver or system extension. It combines two standard macOS permissions — **Input Monitoring** and **Accessibility** — to distinguish the Proteus from your regular keyboard and mouse, rewrite its events, and drive smooth analog scrolling and volume control.
 
 ```mermaid
 flowchart LR
@@ -25,11 +25,11 @@ flowchart LR
     W -.->|"mapping saved on controller"| C
 ```
 
-1. **Input Monitoring identifies Proteus events (`IOHIDManager`).** macOS merges input from all keyboards and mice into a shared event stream. With Input Monitoring permission, `IOHIDManager` reads the Proteus dongle's own HID reports directly (vendor `0x366c`, product `0x0006`). That tells Proteus Scroll exactly which key presses and motion came from the Proteus, leaving your regular keyboard, mouse, and trackpad unaffected.
+1. **Input Monitoring identifies Proteus events (`IOHIDManager`).** macOS merges input from all keyboards and mice into a shared event stream. With Input Monitoring permission, `IOHIDManager` reads the Proteus dongle's own HID reports directly (vendor `0x366c`, product `0x0006`). That tells Proteus Mac exactly which key presses and motion came from the Proteus, leaving your regular keyboard, mouse, and trackpad unaffected.
 2. **Accessibility rewrites those events (`CGEventTap`).** With Accessibility permission, a `CGEventTap` intercepts the Proteus's events on the system stream, drops the originals, and posts replacement mouse clicks (buttons 1–32, with held clicks dragging and quick presses double-clicking), key presses with modifiers, or layer switches. When **Block unmapped keys** is on (the default), any Proteus key that is not the mode button or remapped is also dropped so it cannot type stray letters or cause apps to beep.
 3. **Layers control what the stick does.** Pressing the mode button (**E** by default, which pressing the stick in sends out of the box, or any button chosen via **Detect**) steps through layers or temporarily holds the next layer while pressed. Remapped buttons can also switch to or hold a specific layer. Each layer sets the stick to pointer, scroll, or volume mode, and can have its own button remaps and sound.
 4. **A 120 Hz timer drives analog scrolling.** In a scroll layer, a 120 Hz timer turns the stick's tilt into smooth pixel scroll events delivered to the window under the pointer across displays. Further tilt scrolls faster through a configurable dead zone and response curve, and holding at full tilt increases speed further (hold boost).
-5. **Pointer lock puts the pointer back.** macOS moves the pointer before user-space apps see mouse motion events. When pointer lock is on (default in scroll and volume layers), Proteus Scroll restores the pointer position after Proteus stick movement so the pointer stays still, while a trackpad continues to move it normally. Because background apps cannot replace the system cursor, an optional small scroll badge (off by default) can be shown next to the pointer instead.
+5. **Pointer lock keeps the pointer still.** macOS moves the pointer before any app sees mouse motion, so dropping events can't stop it. In stick layers (scroll, volume, app switcher, Spaces), Proteus Mac first tries to open the Proteus's mouse device exclusively (`kIOHIDOptionsTypeSeizeDevice`): macOS lets a normal app seize a mouse (only keyboards need root), and while it's held the system gets no movement from it, while the app still reads the stick. If the dongle's mouse isn't a separate device, it falls back to the technique Mac Mouse Fix uses: set the local events suppression interval to 70 ms and warp the pointer back on every movement, so each warp briefly pauses hardware movement and the pointer stays put. A trackpad still moves it. Optionally the pointer is hidden (`SetsCursorInBackground` + `CGDisplayHideCursor`) or shown with a small scroll badge.
 6. **Core Audio handles volume layers.** In a volume layer, stick tilt adjusts the macOS system output volume through Core Audio.
 7. **Indicators report the active layer.** The menu bar icon reflects the active stick action, and layer changes can trigger an [Aurora Glass](https://auroraglass.app) flash, a Liquid Glass pop-up on the active display, and an optional per-layer sound.
 

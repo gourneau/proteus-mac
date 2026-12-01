@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Joshua Gourneau
 //
-// Proteus Scroll: a menu bar app that turns the Byowave Proteus's stick into an
+// Proteus Mac: a menu bar app that turns the Byowave Proteus's stick into an
 // analog scroll wheel at the press of its mode button. See Engine.swift.
 
 import AppKit
@@ -31,12 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             .sink { [weak self] _ in DispatchQueue.main.async { self?.engine.layersEdited(); self?.updateIcon() } }
             .store(in: &watchers)
 
-        // 1.2.0 saved a wrong (off-center) window position; forget it.
-        for name in ["ProteusScrollSettings", "ProteusScrollSetup"] {
-            UserDefaults.standard.removeObject(forKey: "NSWindow Frame \(name)")
-        }
 
-        PointerFreeze.thaw()   // in case the app stopped mid-scroll last time
+        WarpSuppression.release()   // in case the app stopped mid-scroll last time
         engine.refresh()
         updateIcon()
         // Permissions get granted in System Settings while we run, and the dongle
@@ -56,13 +52,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let daily = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in self?.runUpdateCheck(userAsked: false) }
         RunLoop.main.add(daily, forMode: .common)
 
+        if UserDefaults.standard.string(forKey: "startPane") != nil { showSettings() }
         if !live.inputMonitoring || !live.accessibility || UserDefaults.standard.bool(forKey: "showSetup") { showSetup() }
-        else if UserDefaults.standard.string(forKey: "startPane") != nil { showSettings() }
     }
 
     func applicationWillTerminate(_ note: Notification) {
-        engine.releaseCommand()   // never leave ⌘ held down
-        PointerFreeze.thaw()      // and never leave the Proteus's pointer frozen
+        engine.releaseAll()   // never leave ⌘ held, the mouse seized, or the pointer hidden
     }
 
     /// Look for a newer release: when asked, or once a day if allowed.
@@ -95,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         Updates.download(release) { [weak self] result in
             switch result {
             case .success(let file):
-                self?.live.updateStatus = "Saved to Downloads. Quit Proteus Scroll, open the zip and drag the new app into Applications."
+                self?.live.updateStatus = "Saved to Downloads. Quit Proteus Mac, open the zip and drag the new app into Applications."
                 NSWorkspace.shared.activateFileViewerSelecting([file])
             case .failure:
                 self?.live.updateStatus = "Couldn't download it. Opening the release page instead."
@@ -140,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         item(menu, "Setup & permissions…", #selector(openSetup), key: "")
         menu.addItem(.separator())
         item(menu, "Check for Updates…", #selector(checkForUpdates), key: "")
-        item(menu, "Quit Proteus Scroll", #selector(NSApplication.terminate(_:)), key: "q").target = NSApp
+        item(menu, "Quit Proteus Mac", #selector(NSApplication.terminate(_:)), key: "q").target = NSApp
     }
 
     @discardableResult
@@ -158,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func showSettings() {
         if settingsWindow == nil {
-            let w = window("Proteus Scroll Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
+            let w = window("Proteus Mac Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
                            resizable: true)
             w.setContentSize(NSSize(width: 900, height: 640))
             w.contentMinSize = NSSize(width: 760, height: 520)
@@ -171,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func showSetup() {
         if setupWindow == nil {
-            let w = window("Proteus Scroll Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() }),
+            let w = window("Proteus Mac Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() }),
                            resizable: true)
             // Big enough to show all three steps at once, but never taller than the screen.
             let visible = Screens.underPointer()?.visibleFrame.height ?? 900
