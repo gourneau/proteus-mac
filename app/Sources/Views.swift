@@ -20,7 +20,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .overview: "Overview"
         case .scrolling: "Scrolling"
         case .acceleration: "Acceleration"
-        case .modeButton: "Mode"
+        case .modeButton: "Layers"
         case .buttons: "Buttons"
         case .indicator: "Indicator"
         case .general: "General"
@@ -31,7 +31,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .overview: "gamecontroller"
         case .scrolling: "arrow.up.and.down"
         case .acceleration: "gauge.with.dots.needle.67percent"
-        case .modeButton: "button.programmable"
+        case .modeButton: "square.3.layers.3d"
         case .buttons: "hand.tap"
         case .indicator: "bell.badge"
         case .general: "gearshape"
@@ -56,7 +56,7 @@ struct SettingsView: View {
                 case .overview: OverviewPane(openSetup: openSetup)
                 case .scrolling: ScrollingPane()
                 case .acceleration: AccelerationPane()
-                case .modeButton: ModeButtonPane()
+                case .modeButton: LayersPane()
                 case .buttons: ButtonsPane()
                 case .indicator: IndicatorPane()
                 case .general: GeneralPane(openSetup: openSetup)
@@ -72,7 +72,8 @@ struct SettingsView: View {
 func statusText(_ live: Live) -> (String, Color) {
     if !live.ready { return ("Needs setup", .orange) }
     if !live.connected { return ("Proteus not connected", .secondary) }
-    return live.scrollMode ? ("\(Prefs.shared.stickAction.modeName) mode", .green) : ("Pointer mode", .blue)
+    let color: Color = live.action == .pointer ? .blue : live.action == .scroll ? .green : .purple
+    return (live.layerName, color)
 }
 
 struct OverviewPane: View {
@@ -99,15 +100,15 @@ struct OverviewPane: View {
                 HStack(spacing: 32) {
                     StickPreview(point: live.stick, deadZone: prefs.deadZone,
                                  threshold: prefs.boost ? prefs.boostThreshold : nil,
-                                 active: live.scrollMode, size: 168)
+                                 active: live.action != .pointer, size: 168)
                     VStack(alignment: .leading, spacing: 16) {
-                        if prefs.stickAction == .volume {
+                        if live.action == .volume {
                             Metric(title: "Volume speed", value: String(format: "%.0f", live.speed), unit: "%/s")
                         } else {
                             Metric(title: "Scroll speed", value: "\(Int(live.speed))", unit: "px/s")
                         }
                         Metric(title: "Hold boost", value: String(format: "%.1f", live.boost), unit: "×")
-                        Text(live.connected ? "Push the stick to see how it responds. In scroll mode the page moves too."
+                        Text(live.connected ? "Push the stick to see how it responds. In a scroll layer the page moves too."
                                             : "Connect the Proteus dongle in HID mode to see the stick here.")
                             .font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -120,15 +121,15 @@ struct OverviewPane: View {
 
                 GlassEffectContainer(spacing: 12) {
                     HStack(spacing: 12) {
+                        let next = prefs.layers.isEmpty ? nil : prefs.layers[(live.layerIndex + 1) % prefs.layers.count]
                         Button {
-                            Engine.shared.scrollMode.toggle()
+                            Engine.shared.nextLayer()
                         } label: {
-                            Label(live.scrollMode ? "Switch to Pointer" : "Switch to \(prefs.stickAction.modeName)",
-                                  systemImage: live.scrollMode ? "cursorarrow"
-                                      : prefs.stickAction == .volume ? "speaker.wave.2" : "arrow.up.and.down")
+                            Label("Switch to \(next?.name ?? "Next Layer")", systemImage: next?.stick.symbol ?? "square.3.layers.3d")
                                 .padding(.horizontal, 6)
                         }
                         .buttonStyle(.glassProminent)
+                        .disabled(prefs.layers.count < 2)
                         if !live.ready {
                             Button("Finish Setup…", action: openSetup).buttonStyle(.glass)
                         }
@@ -201,36 +202,38 @@ struct AccelerationPane: View {
     }
 }
 
-struct ModeButtonPane: View {
+struct LayersPane: View {
     @ObservedObject var prefs = Prefs.shared
+    @ObservedObject var live = Live.shared
+
     var body: some View {
         Form {
             Section {
-                Picker("The stick controls", selection: $prefs.stickAction) {
-                    ForEach(StickAction.allCases) { Text($0.title).tag($0) }
+                ForEach(Array(prefs.layers.indices), id: \.self) { i in
+                    LayerRow(index: i, current: i == live.layerIndex)
                 }
-                .pickerStyle(.radioGroup)
-                if prefs.stickAction == .volume {
-                    SliderRow(title: "Volume speed at full tilt", value: $prefs.volumeRate, range: 5...150) {
-                        "\(Int($0))% per second"
+                HStack {
+                    Spacer()
+                    Button {
+                        prefs.layers.append(Layer(name: "Layer \(prefs.layers.count + 1)", stick: .scroll))
+                    } label: {
+                        Label("Add Layer", systemImage: "plus")
                     }
+                    .buttonStyle(.glass)
                 }
             } header: {
-                Text("While the mode is on")
+                Text("Layers")
             } footer: {
-                Text(prefs.stickAction == .volume
-                     ? "Push up for louder and down for quieter. The further you push, the faster it changes; the response curve and hold-to-accelerate settings apply."
-                     : "The stick scrolls whatever is under the pointer.")
+                Text("Each layer decides what the stick does, and can have its own button remaps (Settings → Buttons). The mode button steps through them in this order.")
             }
             Section {
                 LabeledContent("Button") {
                     DetectButton(id: Prefs.modeButtonID, current: prefs.trigger) { prefs.trigger = $0 }
                 }
-                Picker("Behavior", selection: $prefs.behavior) {
-                    Text("Press to switch").tag(ButtonBehavior.toggle)
-                    Text("Hold").tag(ButtonBehavior.hold)
+                Picker("Pressing it", selection: $prefs.behavior) {
+                    Text("Goes to the next layer").tag(ButtonBehavior.toggle)
+                    Text("Holds the next layer").tag(ButtonBehavior.hold)
                 }
-                .pickerStyle(.segmented)
                 if prefs.trigger != .backspace {
                     HStack {
                         Spacer()
@@ -240,10 +243,68 @@ struct ModeButtonPane: View {
             } header: {
                 Text("Mode button")
             } footer: {
-                Text("Click Detect, then press the Proteus button you want, such as pressing the stick in. Only the Proteus's press counts; the same key or click from your keyboard and mouse still works normally.")
+                Text("Click Detect, then press the Proteus button you want, such as pressing the stick in. Only the Proteus's press counts. To jump straight to a layer, remap a button to “Go to layer” in Buttons.")
+            }
+            if prefs.layers.contains(where: { $0.stick == .volume }) {
+                Section {
+                    SliderRow(title: "Volume speed at full tilt", value: $prefs.volumeRate, range: 5...150) {
+                        "\(Int($0))% per second"
+                    }
+                } header: {
+                    Text("Volume layers")
+                } footer: {
+                    Text("Push up for louder and down for quieter. The further you push, the faster it changes.")
+                }
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+struct LayerRow: View {
+    let index: Int
+    let current: Bool
+    @ObservedObject var prefs = Prefs.shared
+
+    var body: some View {
+        if index < prefs.layers.count {
+            let layer = $prefs.layers[index]
+            HStack(spacing: 10) {
+                Text("\(index + 1)")
+                    .font(.system(.callout, design: .rounded).weight(.semibold))
+                    .frame(width: 24, height: 24)
+                    .background(current ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.fill.secondary), in: .circle)
+                    .foregroundStyle(current ? .white : .primary)
+                TextField("Layer name", text: layer.name, prompt: Text("Name"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.leading)
+                    .frame(width: 150)
+                    .focusEffectDisabled()
+                Picker("", selection: layer.stick) {
+                    ForEach(StickAction.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                Spacer()
+                Button { move(-1) } label: { Image(systemName: "chevron.up") }
+                    .buttonStyle(.borderless).disabled(index == 0).help("Move up")
+                Button { move(1) } label: { Image(systemName: "chevron.down") }
+                    .buttonStyle(.borderless).disabled(index == prefs.layers.count - 1).help("Move down")
+                Button(role: .destructive) {
+                    let id = prefs.layers[index].id
+                    prefs.layers.remove(at: index)
+                    prefs.remaps.removeAll { $0.layer == id }
+                } label: { Image(systemName: "minus.circle.fill") }
+                    .buttonStyle(.borderless).disabled(prefs.layers.count <= 1).help("Remove this layer")
+            }
+        }
+    }
+
+    func move(_ by: Int) {
+        let to = index + by
+        guard prefs.layers.indices.contains(to) else { return }
+        prefs.layers.swapAt(index, to)
     }
 }
 
@@ -272,20 +333,30 @@ struct DetectButton: View {
 
 struct ButtonsPane: View {
     @ObservedObject var prefs = Prefs.shared
+    @State private var scope: UUID? = nil   // nil = every layer
 
     var body: some View {
         Form {
             Section {
-                if prefs.remaps.isEmpty {
-                    Text("No remaps yet.").foregroundStyle(.secondary)
+                Picker("Applies in", selection: $scope) {
+                    Text("Every layer").tag(UUID?.none)
+                    ForEach(prefs.layers) { Text($0.name).tag(UUID?.some($0.id)) }
+                }
+            }
+            Section {
+                if !prefs.remaps.contains(where: { $0.layer == scope }) {
+                    Text(scope == nil ? "No remaps yet." : "No remaps just for this layer yet. Remaps for every layer still apply here.")
+                        .foregroundStyle(.secondary)
                 }
                 ForEach($prefs.remaps) { $remap in
-                    RemapRow(remap: $remap) { prefs.remaps.removeAll { $0.id == remap.id } }
+                    if remap.layer == scope {
+                        RemapRow(remap: $remap) { prefs.remaps.removeAll { $0.id == remap.id } }
+                    }
                 }
                 HStack {
                     Spacer()
                     Button {
-                        prefs.remaps.append(Remap())
+                        prefs.remaps.append(Remap(layer: scope))
                     } label: {
                         Label("Add Remap", systemImage: "plus")
                     }
@@ -294,7 +365,7 @@ struct ButtonsPane: View {
             } header: {
                 Text("Remap Proteus buttons")
             } footer: {
-                Text("Turn a Proteus button into a mouse click or a key. Only the Proteus's press is changed; your keyboard and mouse keep working normally. Holding a button mapped to a click drags, and two quick presses double-click.")
+                Text("Turn a Proteus button into a mouse click, a key, or a jump to a layer. A layer's own remaps win over every-layer ones. Only the Proteus's press is changed; your keyboard and mouse keep working normally. Holding a button mapped to a click drags, and two quick presses double-click.")
             }
             Section {
                 Text("Mouse buttons 6–32 and F13–F20 are great for shortcuts: no real mouse or Mac keyboard sends them, so apps like dictation or launchers can use them without clashing with anything. To keep your keyboard untouched, map Proteus buttons to F13–F20 in the Proteus app and remap those here.")
@@ -329,11 +400,20 @@ struct RemapRow: View {
                 Picker("", selection: $remap.to.kind) {
                     Text("Mouse button").tag(Output.Kind.mouse)
                     Text("Key").tag(Output.Kind.key)
+                    Text("Layer").tag(Output.Kind.layer)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                if remap.to.kind == .mouse {
+                if remap.to.kind == .layer {
+                    Picker("", selection: $remap.to.layer) {
+                        Text("Choose…").tag(UUID?.none)
+                        ForEach(prefs.layers) { Text($0.name).tag(UUID?.some($0.id)) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    Toggle("Only while held", isOn: $remap.to.momentary)
+                } else if remap.to.kind == .mouse {
                     Picker("", selection: $remap.to.button) {
                         ForEach(1...32, id: \.self) { Text(Output.buttonName($0)).tag($0) }
                     }
@@ -385,7 +465,7 @@ struct IndicatorPane: View {
                 HStack {
                     Text("Try it")
                     Spacer()
-                    Button("Preview") { Feedback.modeChanged(scroll: !live.scrollMode) }.buttonStyle(.glass)
+                    Button("Preview") { Feedback.layerChanged(Engine.shared.layer) }.buttonStyle(.glass)
                 }
             } header: {
                 Text("On screen")
@@ -393,10 +473,11 @@ struct IndicatorPane: View {
                 Text("The menu bar icon always shows the mode: a stick for pointer, arrows for scroll. Aurora Glass is at auroraglass.app.")
             }
             Section {
-                Toggle("Play a sound when the mode changes", isOn: $prefs.sound)
+                Toggle("Play a sound when the layer changes", isOn: $prefs.sound)
                 if prefs.sound {
-                    SoundPicker(title: "Switching to scroll", selection: $prefs.soundScroll, volume: prefs.soundVolume)
-                    SoundPicker(title: "Switching to pointer", selection: $prefs.soundPointer, volume: prefs.soundVolume)
+                    ForEach($prefs.layers) { $layer in
+                        SoundPicker(title: layer.name, selection: $layer.sound, volume: prefs.soundVolume)
+                    }
                     SliderRow(title: "Volume", value: $prefs.soundVolume, range: 0.05...1) { "\(Int($0 * 100))%" }
                 }
             } header: {
@@ -477,9 +558,10 @@ struct SoundPicker: View {
         HStack {
             Picker(title, selection: $selection) {
                 ForEach(names, id: \.self) { Text($0).tag($0) }
-                if !names.contains(selection) { Text(selection).tag(selection) }
+                Text("None").tag("")
+                if !selection.isEmpty && !names.contains(selection) { Text(selection).tag(selection) }
             }
-            .onChange(of: selection) { _, name in Sounds.play(name, volume: volume) }
+            .onChange(of: selection) { _, name in if !name.isEmpty { Sounds.play(name, volume: volume) } }
             Button {
                 Sounds.play(selection, volume: volume)
             } label: {
@@ -610,7 +692,7 @@ struct SetupView: View {
             if allDone {
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).font(.title2)
-                    Text("All set. Press the mode button to try it. Now in \(live.scrollMode ? "scroll" : "pointer") mode.")
+                    Text("All set. Press the mode button to try it. Now in the \(live.layerName) layer.")
                 }
                 .padding(.horizontal, 18).padding(.vertical, 12)
                 .glassEffect(.regular.tint(.green.opacity(0.25)), in: .capsule)

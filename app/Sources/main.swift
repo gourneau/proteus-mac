@@ -15,16 +15,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var settingsWindow: NSWindow?
     private var setupWindow: NSWindow?
     private var watchers = Set<AnyCancellable>()
-    private var shownIcon: (on: Bool, volume: Bool, ready: Bool)?
+    private var shownIcon: (action: StickAction, ready: Bool)?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
 
-        engine.onModeChange = { scroll in Feedback.modeChanged(scroll: scroll) }
-        live.objectWillChange.merge(with: Prefs.shared.objectWillChange)
+        engine.onLayerChange = { layer in Feedback.layerChanged(layer) }
+        engine.layersEdited()
+        live.objectWillChange
             .sink { [weak self] in DispatchQueue.main.async { self?.updateIcon() } }
+            .store(in: &watchers)
+        Prefs.shared.$layers
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.engine.layersEdited(); self?.updateIcon() } }
             .store(in: &watchers)
 
         // 1.2.0 saved a wrong (off-center) window position; forget it.
@@ -57,11 +61,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func updateIcon() {
-        let action = Prefs.shared.stickAction
-        let state = (on: live.scrollMode, volume: action == .volume, ready: live.ready && live.connected)
+        let state = (action: live.action, ready: live.ready && live.connected)
         guard shownIcon == nil || shownIcon! != state else { return }
         shownIcon = state
-        statusItem.button?.image = MenuIcon.image(on: state.on, action: action, ready: state.ready)
+        statusItem.button?.image = MenuIcon.image(action: state.action, ready: state.ready)
     }
 
     // MARK: Menu
@@ -70,9 +73,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.removeAllItems()
         let status = !live.ready ? "Needs setup"
             : !live.connected ? "Proteus not connected"
-            : live.scrollMode ? "\(Prefs.shared.stickAction.modeName) mode" : "Pointer mode"
+            : "Proteus connected"
         menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
-        item(menu, "\(Prefs.shared.stickAction.modeName) mode", #selector(toggleMode), key: "").state = live.scrollMode ? .on : .off
+        menu.addItem(.separator())
+        for (i, layer) in Prefs.shared.layers.enumerated() {
+            let it = item(menu, layer.name, #selector(chooseLayer(_:)), key: i < 9 ? "\(i + 1)" : "")
+            it.tag = i
+            it.state = i == engine.layerIndex ? .on : .off
+            it.image = NSImage(systemSymbolName: layer.stick.symbol, accessibilityDescription: nil)
+        }
         menu.addItem(.separator())
         if !live.ready { item(menu, "Finish setup…", #selector(openSetup), key: "") }
         item(menu, "Settings…", #selector(openSettings), key: ",")
@@ -88,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return item
     }
 
-    @objc private func toggleMode() { engine.scrollMode.toggle() }
+    @objc private func chooseLayer(_ sender: NSMenuItem) { engine.setLayer(sender.tag) }
     @objc private func openSettings() { showSettings() }
     @objc private func openSetup() { showSetup() }
 

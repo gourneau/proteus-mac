@@ -1,43 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Joshua Gourneau
 //
-// How a mode change is shown: menu bar icons, the pop-up badge, Aurora Glass, a sound.
+// How a layer change is shown: menu bar icons, the pop-up badge, Aurora Glass, a sound.
 
 import AppKit
 
 enum MenuIcon {
-    /// A thumbstick seen from above: a ring with a cap (pointer mode), or a ring with
-    /// up and down chevrons (scroll mode). The ring is dashed while not ready.
-    static func image(scroll: Bool, ready: Bool) -> NSImage {
+    /// A thumbstick seen from above, showing what the stick does in this layer:
+    /// a cap (pointer), up and down chevrons (scroll) or a speaker (volume).
+    /// The ring is dashed while not ready.
+    static func image(action: StickAction, ready: Bool) -> NSImage {
         let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             NSColor.black.set()
             let ring = NSBezierPath(ovalIn: NSRect(x: 1.75, y: 1.75, width: 14.5, height: 14.5))
             ring.lineWidth = 1.5
             if !ready { ring.setLineDash([2.2, 1.8], count: 2, phase: 0) }
             ring.stroke()
-            if scroll {
+            switch action {
+            case .pointer:
+                NSBezierPath(ovalIn: NSRect(x: 5.25, y: 5.25, width: 7.5, height: 7.5)).fill()
+            case .scroll:
                 let p = NSBezierPath()
                 p.lineWidth = 1.7; p.lineCapStyle = .round; p.lineJoinStyle = .round
                 p.move(to: NSPoint(x: 5.8, y: 10.4)); p.line(to: NSPoint(x: 9, y: 13.4)); p.line(to: NSPoint(x: 12.2, y: 10.4))
                 p.move(to: NSPoint(x: 5.8, y: 7.6)); p.line(to: NSPoint(x: 9, y: 4.6)); p.line(to: NSPoint(x: 12.2, y: 7.6))
                 p.stroke()
-            } else {
-                NSBezierPath(ovalIn: NSRect(x: 5.25, y: 5.25, width: 7.5, height: 7.5)).fill()
+            case .volume:   // a small speaker with one wave
+                let body = NSBezierPath()
+                body.move(to: NSPoint(x: 5, y: 7.4)); body.line(to: NSPoint(x: 7, y: 7.4))
+                body.line(to: NSPoint(x: 9.6, y: 5.2)); body.line(to: NSPoint(x: 9.6, y: 12.8))
+                body.line(to: NSPoint(x: 7, y: 10.6)); body.line(to: NSPoint(x: 5, y: 10.6)); body.close()
+                body.fill()
+                let wave = NSBezierPath()
+                wave.appendArc(withCenter: NSPoint(x: 9.6, y: 9), radius: 3.2, startAngle: -45, endAngle: 45)
+                wave.lineWidth = 1.4; wave.lineCapStyle = .round
+                wave.stroke()
             }
             return true
         }
         img.isTemplate = true
-        img.accessibilityDescription = scroll ? "Proteus Scroll: scroll mode" : "Proteus Scroll: pointer mode"
-        return img
-    }
-
-    /// The icon for the current mode, including the volume action.
-    static func image(on: Bool, action: StickAction, ready: Bool) -> NSImage {
-        guard on, action == .volume else { return image(scroll: on, ready: ready) }
-        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-        let img = NSImage(systemSymbolName: "speaker.wave.2.circle", accessibilityDescription: "Proteus Scroll: volume mode")!
-            .withSymbolConfiguration(config)!
-        img.isTemplate = true
+        img.accessibilityDescription = "Proteus Scroll: stick \(action.title.lowercased())"
         return img
     }
 }
@@ -71,12 +73,11 @@ final class HUD {
     private var levelIcon: NSImageView?
     private var lastLevelDraw = 0.0
 
-    /// "Scroll" / "Volume" / "Pointer" after a mode change.
-    func show(scroll: Bool, place: HUDPlace) {
-        let action = Prefs.shared.stickAction
-        let icon = NSImageView(image: MenuIcon.image(on: scroll, action: action, ready: true))
+    /// The layer's name and icon after a layer change.
+    func show(layer: Layer, place: HUDPlace) {
+        let icon = NSImageView(image: MenuIcon.image(action: layer.stick, ready: true))
         icon.contentTintColor = .labelColor
-        let label = NSTextField(labelWithString: scroll ? action.modeName : "Pointer")
+        let label = NSTextField(labelWithString: layer.name)
         label.font = .systemFont(ofSize: 14, weight: .semibold)
         levelBar = nil; levelIcon = nil
         present(NSStackView(views: [icon, label]), place: place)
@@ -208,15 +209,15 @@ enum Sounds {
 }
 
 enum Feedback {
-    static func modeChanged(scroll: Bool) {
+    static func layerChanged(_ layer: Layer) {
         let prefs = Prefs.shared
-        if prefs.sound { Sounds.play(scroll ? prefs.soundScroll : prefs.soundPointer, volume: prefs.soundVolume) }
+        if prefs.sound, !layer.sound.isEmpty { Sounds.play(layer.sound, volume: prefs.soundVolume) }
         switch prefs.indicator {
         case .iconOnly: break
-        case .hud: HUD.shared.show(scroll: scroll, place: prefs.hudPlace)
+        case .hud: HUD.shared.show(layer: layer, place: prefs.hudPlace)
         case .aurora, .automatic:
-            let text = !scroll ? "MOUSE" : prefs.stickAction == .volume ? "🔊 VOLUME" : "↕ SCROLL"
-            if !Aurora.say(text) { HUD.shared.show(scroll: scroll, place: prefs.hudPlace) }
+            let mark = layer.stick == .scroll ? "↕ " : layer.stick == .volume ? "🔊 " : ""
+            if !Aurora.say(mark + layer.name.uppercased()) { HUD.shared.show(layer: layer, place: prefs.hudPlace) }
         }
     }
 }

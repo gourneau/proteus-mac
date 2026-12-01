@@ -53,34 +53,33 @@ window walks you through them.
 2. Open it and follow the setup window: allow **Input Monitoring** and
    **Accessibility**, then connect the Proteus in HID mode with the stick as
    mouse.
-3. In Settings → Mode, click Detect and press the button you want for
-   switching modes (Backspace by default). Then press it and push the stick.
+3. In Settings → Layers, click Detect and press the button you want for
+   switching layers (Backspace by default). Then press it and push the stick.
 
 ![Proteus Scroll settings](docs/settings-overview.png)
 
 What it does:
 
-- **Analog scrolling.** The further you push the stick, the faster it scrolls,
-  with a dead zone and a response curve you can tune.
-- **Hold to accelerate.** Keep the stick at full tilt and scrolling keeps
-  speeding up, up to a top boost you choose.
+- **Layers.** The mode button steps through layers (or holds one while
+  pressed). Each layer decides what the stick does: move the pointer, scroll,
+  or change the system volume. Start with Pointer → Scroll and add your own.
+- **Analog scrolling.** The further you push, the faster it scrolls, with a
+  dead zone and response curve you can tune. Hold the stick at full tilt and it
+  keeps speeding up.
 - **Any Proteus button as the mode button,** such as pressing the stick in:
-  click Detect and press it. Press to switch, or hold. Only the Proteus's
-  press counts; your keyboard and mouse keep working normally.
+  click Detect and press it. Only the Proteus's press counts; your keyboard and
+  mouse keep working normally.
 - **Button remaps,** so you don't need Karabiner: turn any Proteus button into
-  a click (mouse buttons 1–32), or a key with ⌘⌥⌃⇧. Holding a click drags, and
-  two quick presses double-click.
-- **Shows the mode** with its menu bar icon (a stick for pointer, arrows for
-  scroll), plus [Aurora Glass](https://auroraglass.app) if installed, or its
-  own Liquid Glass pop-up.
-- **Optional volume control.** Switch the stick to control the system volume
-  instead: push up for louder, down for quieter, faster the further you push.
-- **Settings window** in the macOS 26 style, with a live stick preview,
-  sideways scrolling, direction lock, reverse direction and open at login.
+  a click (mouse buttons 1–32), a key with ⌘⌥⌃⇧, or a jump to a layer. Remaps
+  can apply to every layer or just one. Holding a click drags, and two quick
+  presses double-click.
+- **Shows the layer** in the menu bar (and in the menu, where you can switch),
+  plus [Aurora Glass](https://auroraglass.app) if installed or a Liquid Glass
+  pop-up. Sounds are off by default; pick one per layer.
+- **Settings window** in the macOS 26 style, with a live stick preview.
 - **Works across displays.** Scrolling goes to the window under the pointer,
   the pop-up appears on the display you're using, and windows move back onto a
   screen if a display is unplugged.
-- **Sounds, if you want them:** off by default; pick a sound for each mode.
 
 Use the app *or* the Karabiner rule, not both: Karabiner takes over the
 Proteus, so the app can't see it. Build it yourself with `app/build.sh`

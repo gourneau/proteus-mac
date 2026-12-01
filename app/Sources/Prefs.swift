@@ -24,14 +24,6 @@ enum Indicator: String, CaseIterable, Identifiable {
     }
 }
 
-/// What the stick does while the mode is on.
-enum StickAction: String, CaseIterable, Identifiable {
-    case scroll, volume
-    var id: String { rawValue }
-    var title: String { self == .scroll ? "Scrolling" : "System volume" }
-    var modeName: String { self == .scroll ? "Scroll" : "Volume" }
-}
-
 enum HUDPlace: String, CaseIterable {
     case pointer, bottom
 }
@@ -58,11 +50,8 @@ final class Prefs: ObservableObject {
         "stickMax": 8.0,         // largest per-report movement seen; learned automatically
         "indicator": Indicator.automatic.rawValue,
         "hudPlace": HUDPlace.pointer.rawValue,
-        "stickAction": StickAction.scroll.rawValue,
         "volumeRate": 40.0,      // percent of the range per second at full tilt
         "sound": false,          // off by default
-        "soundScroll": "Tink",
-        "soundPointer": "Pop",
         "soundVolume": 0.5,
     ]
 
@@ -87,11 +76,12 @@ final class Prefs: ObservableObject {
     @Published var stickMax: Double { didSet { d.set(stickMax, forKey: "stickMax") } }
     @Published var indicator: Indicator { didSet { d.set(indicator.rawValue, forKey: "indicator") } }
     @Published var hudPlace: HUDPlace { didSet { d.set(hudPlace.rawValue, forKey: "hudPlace") } }
-    @Published var stickAction: StickAction { didSet { d.set(stickAction.rawValue, forKey: "stickAction") } }
+    /// The layers, in the order the mode button cycles through them.
+    @Published var layers: [Layer] {
+        didSet { if let data = try? JSONEncoder().encode(layers) { d.set(data, forKey: "layers") } }
+    }
     @Published var volumeRate: Double { didSet { d.set(volumeRate, forKey: "volumeRate") } }
     @Published var sound: Bool { didSet { d.set(sound, forKey: "sound") } }
-    @Published var soundScroll: String { didSet { d.set(soundScroll, forKey: "soundScroll") } }
-    @Published var soundPointer: String { didSet { d.set(soundPointer, forKey: "soundPointer") } }
     @Published var soundVolume: Double { didSet { d.set(soundVolume, forKey: "soundVolume") } }
 
     private init() {
@@ -99,7 +89,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundScroll = ""; soundPointer = ""; soundVolume = 0; stickAction = .scroll; volumeRate = 0
+        soundVolume = 0; volumeRate = 0; layers = []
         load()
     }
 
@@ -127,11 +117,17 @@ final class Prefs: ObservableObject {
         boostRamp = d.double(forKey: "boostRamp")
         maxBoost = d.double(forKey: "maxBoost")
         stickMax = d.double(forKey: "stickMax")
-        stickAction = StickAction(rawValue: d.string(forKey: "stickAction") ?? "") ?? .scroll
         volumeRate = d.double(forKey: "volumeRate")
         sound = d.bool(forKey: "sound")
-        soundScroll = d.string(forKey: "soundScroll") ?? "Tink"
-        soundPointer = d.string(forKey: "soundPointer") ?? "Pop"
+        if let data = d.data(forKey: "layers"), let saved = try? JSONDecoder().decode([Layer].self, from: data), !saved.isEmpty {
+            layers = saved
+        } else {
+            // First run, or settings from 1.3 and earlier: Pointer, then the one mode they had.
+            let old = d.string(forKey: "stickAction") == "volume" ? StickAction.volume : .scroll
+            layers = [Layer(name: "Pointer", stick: .pointer, sound: d.string(forKey: "soundPointer") ?? "Pop"),
+                      Layer(name: old == .volume ? "Volume" : "Scroll", stick: old,
+                            sound: d.string(forKey: "soundScroll") ?? "Tink")]
+        }
         soundVolume = d.double(forKey: "soundVolume")
     }
 
@@ -145,7 +141,9 @@ final class Prefs: ObservableObject {
 /// What the app is doing right now, for the menu bar icon and the windows.
 final class Live: ObservableObject {
     static let shared = Live()
-    @Published var scrollMode = false
+    @Published var layerIndex = 0
+    @Published var action = StickAction.pointer   // what the stick does in the current layer
+    @Published var layerName = "Pointer"
     @Published var connected = false
     @Published var inputMonitoring = false
     @Published var accessibility = false

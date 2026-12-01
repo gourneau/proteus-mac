@@ -34,16 +34,34 @@ final class Engine {
     private var tap: CFMachPort?
     private var devices = 0 { didSet { live.set(\.connected, devices > 0) } }
 
-    /// Called on the main thread whenever scroll mode turns on or off.
-    var onModeChange: ((Bool) -> Void)?
-    var scrollMode = false {
-        didSet {
-            guard scrollMode != oldValue else { return }
-            live.set(\.scrollMode, scrollMode)
-            holdTime = 0; remX = 0; remY = 0; remV = 0
-            updateTicker()
-            onModeChange?(scrollMode)
-        }
+    /// Called on the main thread whenever the layer changes.
+    var onLayerChange: ((Layer) -> Void)?
+    private(set) var layerIndex = 0
+    private var returnLayer: Int?   // where a held (momentary) layer goes back to
+
+    var layer: Layer {
+        let layers = prefs.layers
+        return layers.isEmpty ? Layer(name: "Pointer", stick: .pointer) : layers[min(layerIndex, layers.count - 1)]
+    }
+    var action: StickAction { layer.stick }
+
+    func setLayer(_ index: Int) {
+        let count = max(1, prefs.layers.count)
+        let i = ((index % count) + count) % count
+        guard i != layerIndex else { return }
+        layerIndex = i
+        holdTime = 0; remX = 0; remY = 0; remV = 0
+        live.set(\.layerIndex, i); live.set(\.action, action); live.set(\.layerName, layer.name)
+        updateTicker()
+        onLayerChange?(layer)
+    }
+    func nextLayer() { setLayer(layerIndex + 1) }
+
+    /// Keep the live state right after layers are edited in Settings.
+    func layersEdited() {
+        if layerIndex >= prefs.layers.count { setLayer(0) }
+        live.set(\.action, action); live.set(\.layerName, layer.name)
+        updateTicker()
     }
     /// True while the settings window is open, so the live preview moves in pointer mode too.
     var previewing = false { didSet { updateTicker() } }
@@ -53,6 +71,7 @@ final class Engine {
     private var presses: [Trigger: Press] = [:]
     private var heldEvents: [CGEvent] = []     // system copies waiting for a late Proteus report
     private var heldOutputButtons: [Int64] = [] // mouse buttons a remap is holding down (for drags)
+    private var activeOutputs: [Trigger: Output] = [:] // what each held button did, so release matches press
     private var lastClick = (button: Int64(-1), time: 0.0, count: Int64(0))
 
     // Detect: the next Proteus press is handed to this instead of doing anything.
@@ -155,9 +174,33 @@ final class Engine {
             return
         }
         if trigger == prefs.trigger {
-            if prefs.behavior == .hold { scrollMode = down } else if down { scrollMode.toggle() }
-        } else if let remap = prefs.remaps.first(where: { $0.from == trigger }) {
-            post(remap.to, down: down, now: now)
+            if prefs.behavior == .hold {   // next layer only while held
+                if down { returnLayer = layerIndex; nextLayer() } else { setLayer(returnLayer ?? 0); returnLayer = nil }
+            } else if down {
+                nextLayer()
+            }
+            return
+        }
+        // Release does whatever the press did, even if the layer changed in between.
+        let out: Output?
+        if down {
+            let id = layer.id
+            out = (prefs.remaps.first { $0.from == trigger && $0.layer == id }
+                   ?? prefs.remaps.first { $0.from == trigger && $0.layer == nil })?.to
+            activeOutputs[trigger] = out
+        } else {
+            out = activeOutputs.removeValue(forKey: trigger)
+        }
+        guard let out else { return }
+        if out.kind == .layer {
+            guard let target = prefs.layers.firstIndex(where: { $0.id == out.layer }) else { return }
+            if out.momentary {
+                if down { returnLayer = layerIndex; setLayer(target) } else { setLayer(returnLayer ?? 0); returnLayer = nil }
+            } else if down {
+                setLayer(target)
+            }
+        } else {
+            post(out, down: down, now: now)
         }
     }
 
@@ -197,6 +240,8 @@ final class Engine {
                 heldOutputButtons.removeAll { $0 == b }
             }
             event?.setIntegerValueField(.mouseEventClickState, value: lastClick.button == b ? lastClick.count : 1)
+        case .layer:
+            return
         case .key:
             guard let code = Trigger.keyCodes[out.key] else { return }
             event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)
@@ -215,7 +260,7 @@ final class Engine {
     // MARK: Scrolling
 
     private func updateTicker() {
-        if scrollMode || previewing {
+        if action != .pointer || previewing {
             guard ticker == nil else { return }
             lastTick = CACurrentMediaTime()
             let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in self?.tick() }
@@ -251,11 +296,11 @@ final class Engine {
             }
             speed = pow(t, prefs.curve) * prefs.topSpeed * boost
 
-            if prefs.stickAction == .volume {
+            if action == .volume {
                 // Up for louder, down for quieter; the further you push, the faster.
                 let rate = pow(t, prefs.curve) * prefs.volumeRate / 100 * boost   // fraction per second
                 speed = rate * 100
-                if scrollMode, abs(ny) >= abs(nx) {
+                if abs(ny) >= abs(nx) {
                     let change = (ny < 0 ? 1 : -1) * (prefs.reverse ? -1 : 1) * rate * dt
                     if let level = SystemVolume.get(), SystemVolume.set(level + Float(change)) {
                         HUD.shared.showLevel(SystemVolume.get() ?? level)
@@ -274,7 +319,7 @@ final class Engine {
             var ux = prefs.horizontal ? nx : 0, uy = ny
             if prefs.horizontal, prefs.axisLock { if abs(uy) >= abs(ux) { ux = 0 } else { uy = 0 } }
             let len = (ux * ux + uy * uy).squareRoot()
-            if scrollMode, len > 0 {
+            if action == .scroll, len > 0 {
                 // Stick direction is the direction you travel through the page.
                 let sign = prefs.reverse ? 1.0 : -1.0
                 remX += sign * ux / len * speed * dt
@@ -343,7 +388,7 @@ final class Engine {
             }
             return nil
         default:   // pointer motion
-            if scrollMode, now - lastMove < moveWindow { return nil }   // the Proteus's, while scrolling
+            if action != .pointer, now - lastMove < moveWindow { return nil }   // the Proteus's, in a stick layer
             if type == .mouseMoved, let b = heldOutputButtons.last {    // a remapped click is held: drag
                 event.type = b == 0 ? .leftMouseDragged : b == 1 ? .rightMouseDragged : .otherMouseDragged
                 event.setIntegerValueField(.mouseEventButtonNumber, value: b)

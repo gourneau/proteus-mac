@@ -84,11 +84,34 @@ struct Trigger: Codable, Hashable {
 
 /// What a remapped Proteus button does.
 struct Output: Codable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case mouse, key }
+    enum Kind: String, Codable, CaseIterable { case mouse, key, layer }
     var kind: Kind = .mouse
     var button = 1                  // mouse button, 1 = left ... 32
     var key: UInt32 = 0x28          // HID keyboard usage (Return)
     var command = false, option = false, control = false, shift = false
+    var layer: UUID?                // "go to layer"
+    var momentary = false           // ...only while the button is held
+
+    init(kind: Kind = .mouse, button: Int = 1, key: UInt32 = 0x28, command: Bool = false, option: Bool = false,
+         control: Bool = false, shift: Bool = false, layer: UUID? = nil, momentary: Bool = false) {
+        self.kind = kind; self.button = button; self.key = key
+        self.command = command; self.option = option; self.control = control; self.shift = shift
+        self.layer = layer; self.momentary = momentary
+    }
+
+    // Tolerant decoding, so settings saved by older versions still load.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = (try? c.decodeIfPresent(Kind.self, forKey: .kind)) ?? .mouse
+        button = (try? c.decodeIfPresent(Int.self, forKey: .button)) ?? 1
+        key = (try? c.decodeIfPresent(UInt32.self, forKey: .key)) ?? 0x28
+        command = (try? c.decodeIfPresent(Bool.self, forKey: .command)) ?? false
+        option = (try? c.decodeIfPresent(Bool.self, forKey: .option)) ?? false
+        control = (try? c.decodeIfPresent(Bool.self, forKey: .control)) ?? false
+        shift = (try? c.decodeIfPresent(Bool.self, forKey: .shift)) ?? false
+        layer = try? c.decodeIfPresent(UUID.self, forKey: .layer)
+        momentary = (try? c.decodeIfPresent(Bool.self, forKey: .momentary)) ?? false
+    }
 
     static func buttonName(_ n: Int) -> String {
         switch n {
@@ -107,6 +130,8 @@ struct Output: Codable, Equatable {
         case .key:
             let mods = (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "")
             return mods + (Trigger.keyNames[key] ?? "Key")
+        case .layer:
+            return "Go to layer"
         }
     }
 }
@@ -115,4 +140,33 @@ struct Remap: Codable, Identifiable, Equatable {
     var id = UUID()
     var from: Trigger?
     var to = Output()
+    var layer: UUID?    // nil = every layer; a layer's own remap wins over an every-layer one
+}
+
+/// What the stick does in a layer.
+enum StickAction: String, Codable, CaseIterable, Identifiable {
+    case pointer, scroll, volume
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .pointer: "Moves the pointer"
+        case .scroll: "Scrolls"
+        case .volume: "Changes the volume"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .pointer: "cursorarrow"
+        case .scroll: "arrow.up.and.down"
+        case .volume: "speaker.wave.2"
+        }
+    }
+}
+
+/// A layer: what the stick does, its own remaps (see Remap.layer) and its sound.
+struct Layer: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var stick: StickAction
+    var sound = ""      // "" = none
 }
