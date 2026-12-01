@@ -1,171 +1,169 @@
-# The controller that invites you to play
+# I bought a game controller. It became my favorite mouse.
 
-Most gadgets are finished when they reach you. The
-[Byowave Proteus](https://link.amazon/B0fV9rfmP) feels like an invitation.
+The first thing you do with a [Byowave Proteus](https://link.amazon/B0fV9rfmP)
+is take it apart.
 
-It comes as a handful of rounded blocks, a bit like Lego. You snap them into a
-shape, try it, pull it apart and try another. Even the little colored art caps
-in the box (mine are the Neonpixels set) ask you to join in. There's no
-"correct" shape, and that feeling of being invited to tinker runs through the
-whole product, from the hardware to the software.
+It arrives as a few rounded cubes and a handful of buttons. The cubes lock
+together at all sorts of angles. The buttons press onto any face you like.
+There's no right way to hold it, because there's no fixed shape to hold. You
+build something that fits your hand, use it for a day, then pull it apart and
+build a better one. It's the closest thing I've found to Lego for your hands.
+Byowave named it after Proteus, the Greek sea god who could take any shape he
+wanted, and it's the right name.
 
-It's sold as a gaming controller, and it's a great one. But it's so much more
-than that. I don't game with mine at all: it's a one-handed mouse and keyboard
-for my Mac. And I set it all up **from a Mac, in a web browser**. No Windows
-PC, no drivers, nothing to install. Here's what makes it special, and what I
-did with it.
+![Proteus Builder cubes, one with the thumbstick and one with the ABXY buttons](docs/builder-hands.jpg)
+
+It's sold as a gaming controller, and by all accounts it's a good one. I've
+never played a game with mine. It's a one-handed mouse and keyboard for my
+Mac, and I set the whole thing up on that same Mac, in Chrome. No Windows PC.
+No drivers. No installer.
+
+## Every part is meant to be changed
+
+Mine is the [Proteus Builder](https://link.amazon/B0fV9rfmP), the compact
+one-handed kit: a cube with the battery and radio, a cube with a thumbstick,
+and snap-on ABXY buttons, a d-pad and menu buttons. You can rebuild it while
+it's switched on, so you move the stick to wherever your thumb lands and the
+buttons to wherever your fingers rest, and keep going until it feels right.
+
+![The Builder's cubes with the d-pad and ABXY buttons, next to its 3D-printed hand rest](docs/builder-blocks.jpg)
 
 <!-- Add a photo of your own Proteus here:
 ![My Proteus Builder](docs/my-proteus.jpg) -->
 
-## Blocks you can rearrange
+Even the decoration is swappable. Mine came with the Neonpixels set of little
+pixel-art caps for the open faces. It's a small touch, but it tells you how
+to think about the thing: it's yours to change.
 
-Mine is the [Proteus Builder](https://link.amazon/B0fV9rfmP), the compact
-one-handed kit:
+The Builder also comes with a 3D-printed hand rest, and some people knock it
+for not being molded plastic. I see it differently. Byowave prototyped the
+whole controller on 3D printers, and they publish files so you can print
+your own shells and stick caps. The rest in the box is their first draft,
+handed to you, not the final word. I don't use mine at all. The parts that
+matter, the cubes, the stick and the buttons, feel solid and precise.
 
-- **A power cube** holds the battery and the wireless link to a USB dongle.
-- **An analog cube** looks the same, with a thumbstick on one face.
-- **Attachments** press onto any free face: ABXY buttons, a d-pad and menu
-  buttons. A light magnet holds each one while you line it up.
-- **A left-handed 3D-printed shell** holds it steady on a desk, and the art
-  caps cover the open faces.
+That attitude goes back to the start. Co-founder Eibhlin O'Riordan has
+Ehlers-Danlos syndrome, which made ordinary controllers hard to use with one
+hand. When her friend Brandon Blacoe began 3D-printing prototypes in 2020,
+every tester they met wanted something different. So they stopped trying to
+design the right controller and built one you could rearrange into your own.
 
-The cubes lock together at 16 angles, and you can rebuild while it's still on.
-Move the stick and buttons to wherever your fingers land. Byowave even
-publishes 3D-printable files, so people make their own shells and stick caps.
-The bigger Controller Kit has enough pieces for a full two-handed controller.
+## The software is as good as the hardware
 
-Some people knock the Builder because its shell is 3D-printed. I think that's
-part of the charm. It's one take on a shape, made the way the whole thing was
-prototyped, and it reads as another invitation: here's a starting point, now
-make your own. I don't even use mine. And the parts that matter, the cubes,
-stick and buttons, feel solid and well made.
+Small hardware companies usually ship the hardware they love and the
+software they have to. Byowave didn't.
 
-It started with one hand. Co-founder Eibhlin O'Riordan has Ehlers-Danlos
-syndrome, which made standard controllers hard to use one-handed. Her friend
-Brandon Blacoe began 3D-printing prototypes in 2020, and when every tester
-wanted something different, the design became modular blocks. So it feels
-right that mine became a one-handed tool too.
-
-## The configurator is a joy
-
-![A build rendered by the Proteus configurator](docs/configurator-render.png)
-
-Byowave's configurator runs in Chrome, on a Mac as happily as anywhere else.
-Plug in the controller over its charger cable and it shows a live, animated 3D
-model of whatever you built. Every button and stick is yours to remap. You can
-set which way is "up" for a stick that's facing sideways, add a shift layer,
-record macros, change the LED color and update the firmware.
+Their configurator is a web page. Open it in Chrome, plug the controller in
+by its charging cable, and your exact build appears as a 3D model, animated
+and lit, updating as you change it. From there you can remap every button and
+stick, tell a sideways-mounted stick which way is up, add a second layer of
+inputs, record macros, pick the LED color and update the firmware. It works
+the same on a Mac as on Windows or Linux, and it's genuinely lovely to use.
 
 ![The configurator's welcome screen](docs/configurator-start.png)
 
-You can tell this thing was crafted with love, from the hardware to the
-software. Byowave is a small company, but nothing about it feels small: the 3D
-models, the smooth animations, the little details. It carries the same
-invitation as the hardware. The shape is only a starting point.
+![Setting which way is up for the stick, in the configurator](docs/configurator-stick.jpg)
 
-![The configurator's settings](docs/configurator-settings.png)
+The setting that changed everything for me is **HID mode**. Flip it on and
+the Proteus tells your computer it's a plain keyboard and mouse. Your
+mappings are saved on the controller itself, so it works on any computer you
+plug the dongle into, with nothing installed. With nothing but the
+configurator, you can turn it into a one-handed mouse and keyboard that goes
+anywhere.
 
-*Images: Byowave. For a full look at the configurator, see
+And it keeps improving. A recent firmware update made input
+[up to 7× faster](https://byowave.com/blogs/community/proteus-controller-firmware-update-up-to-7x-faster-input-response),
+around 10 ms on average. For a mouse, that's the difference between a pointer
+that trails your thumb and one that's glued to it.
+
+![Remapping the Builder in the configurator](docs/configurator-remap.jpg)
+
+*Product photos and configurator images: Byowave. For a closer look at the
+configurator, see
 [Jacek Fedoryński's write-up](https://blog.jfedor.org/2026/02/byowave-proteus-controller.html).*
 
 <!-- Swap in your own screenshot when the controller's connected:
 ![My build in the configurator](docs/configurator-build.png) -->
 
-Two things make it great for everyday use:
-
-- **HID mode.** Flip it on and the Proteus becomes a plain keyboard and mouse.
-  The mapping lives on the controller, so it works on any computer, with no
-  drivers. With just the configurator, you can turn it into a one-handed mouse
-  and keyboard that goes anywhere.
-- **It keeps getting better.** A recent firmware update made input up to
-  [7× faster](https://byowave.com/blogs/community/proteus-controller-firmware-update-up-to-7x-faster-input-response)
-  (about 10 ms on average). For a mouse, that's the difference between a
-  pointer that trails your thumb and one that sticks to it.
-
-## A fitting name
-
-Proteus (PRO-tee-us) was the Greek sea god who could change his shape at
-will, the ocean's restless nature in a body. The controller earns the name.
-It isn't really a game controller, or a mouse, or a keyboard. It's whatever
-you make of it.
-
-## What I made of it
-
-My Proteus is a one-handed mouse with a few superpowers:
+## What mine does
 
 | Button | Does |
 |---|---|
-| Stick | moves the pointer, or scrolls in the scroll layer |
-| Stick click | switches layers |
+| Stick | moves the pointer, or scrolls |
+| Stick click | switches between pointer and scroll |
 | X / Y | left click / right click |
-| Space | starts my dictation app (mouse button 5) |
+| Space | starts my dictation app |
 | Down | Enter |
 
-A normal loop: point at a text box, click, press the dictation button, say
-what I want, press Down to send. Then switch to scrolling and read the reply.
-A whole conversation with one hand and my voice.
+Here's a typical minute. Point at a text box, click, press the dictation
+button, say what I want, press Down to send. Click the stick, and now it
+scrolls, so I can read the reply. That's a whole conversation with one hand
+and my voice, without touching the keyboard.
 
-Most of that comes straight from the configurator. For the rest (scrolling,
-layers, clicks on any button) I wanted even more room to remix, so there are
-two ways to add it on a Mac, both in
-**[my repo](https://github.com/gourneau/proteus-mac)**.
+## Going further on a Mac
 
-### Option 1: Proteus Scroll, my free app
+The configurator gets you most of the way. For the rest, scrolling with the
+stick, layers and turning buttons into clicks, there are two options, both
+free in **[my repo](https://github.com/gourneau/proteus-mac)**.
+
+**Proteus Scroll** is a small menu bar app I built for it. No drivers, just
+two standard macOS permissions, and it walks you through both.
+
+I built it with an AI coding agent, and that's the quiet other half of this
+story. The hardware begs to be remixed, and agents have made remixing the
+software easy too. Not effortless, but a weekend project instead of a
+career. If you want your Proteus to do something no one has built yet, you
+can just describe it and build it.
 
 ![Proteus Scroll](docs/settings-overview.png)
 
-Proteus Scroll is a small, free and open-source menu bar app. It needs no
-drivers, only two standard macOS permissions, and walks you through them.
-
-- **Layers.** The mode button steps through layers, and each one decides what
-  the stick does: move the pointer, scroll, or change the volume. Layers can
-  have their own button remaps, and any button can jump to a layer (or hold
-  one while pressed).
-- **Analog scrolling.** Push further and it scrolls faster. Hold the stick at
-  the edge and it keeps speeding up.
-- **Remap any button** to a click, a key, or mouse buttons 6–32 that no real
-  mouse sends, which makes them perfect for shortcuts.
-- **Detect.** Click Detect, press any button on the Proteus, and the app
-  learns it. That's how my stick click becomes the layer switch.
-- It shows the current layer in the menu bar, with an optional pop-up and
-  sound, and works across multiple displays.
+- **Layers.** One button steps through layers, and each decides what the
+  stick does: move the pointer, scroll, or change the volume. Each layer can
+  have its own button mappings.
+- **Scrolling that follows your thumb.** Push the stick a little and it
+  creeps. Push it all the way and it flies, and keeps speeding up the longer
+  you hold it there.
+- **Remap anything.** Any button can become a click, a key, or one of mouse
+  buttons 6 to 32, which no real mouse has, so they make perfect shortcut
+  triggers.
+- **Point and press.** Click Detect, press any button on the Proteus, and the
+  app learns it. No need to know what it sends.
 
 ![Layers in Proteus Scroll](docs/settings-layers.png)
 
-![Remapping buttons in Proteus Scroll](docs/settings-buttons.png)
+**Karabiner-Elements** works too, if you already use it. My repo has a
+ready-made rule that only touches the Proteus: one button toggles the stick
+between pointer and scroll wheel, and X, Y, Space and Down become clicks and
+Enter. Use one or the other, not both.
 
-### Option 2: Karabiner-Elements
+## A few things I learned
 
-If you already use [Karabiner-Elements](https://karabiner-elements.pqrs.org/),
-my repo has a ready-made rule and a one-line installer. It only touches the
-Proteus: the mode button toggles the stick between pointer and scroll wheel,
-and X, Y, Space and Down become clicks and Enter. On each switch, my menu bar
-app [Aurora Glass](https://auroraglass.app) flashes "MOUSE" or "SCROLL" for a
-second (any notifier works).
+- **Configure it over the charging cable.** With the dongle in HID mode,
+  Chrome says "No compatible devices found," because browsers hide keyboards
+  and mice from websites. The cable connects right away.
+- **Use HID mode on a Mac.** The Proteus's Xbox-style game mode isn't
+  recognized by macOS out of the box, and you don't need it for
+  mouse-and-keyboard use.
+- **Want it as a game controller on a Mac anyway?** There are routes, though
+  I haven't tried them and they'll probably need small tweaks (the kind an AI
+  agent makes easy): [SDL3](https://github.com/libsdl-org/SDL) built with
+  libusb already knows the Proteus
+  ([gip-pad](https://github.com/patodois/gip-pad) shows how),
+  [macgip](https://github.com/leetrout/macgip) is a macOS driver for
+  Xbox-protocol controllers that would need the Proteus's ID added, and
+  [HID Remapper](https://www.remapper.org/) does it in hardware.
+- **Karabiner can override your keyboard settings.** If you've remapped keys
+  in System Settings, tell Karabiner to leave your regular keyboards alone.
+  My rule does.
 
-Use one or the other, not both: Karabiner takes over the Proteus, so the app
-can't see it.
+## Worth it
 
-## Things I learned the hard way
+Every other input device I own was finished the day I unboxed it. The Proteus never quite is, and that's the best thing
+about it.
 
-- **Configure through the charger cable, not the dongle.** In HID mode, Chrome
-  says "No compatible devices found" for the dongle, because browsers hide
-  keyboards and mice from websites. The cable works right away.
-- **Use HID mode on a Mac.** The Xbox-style game mode isn't recognized by
-  macOS, and for mouse-and-keyboard use you don't need it.
-- **Karabiner can override your keyboard settings.** If you remapped keys in
-  System Settings, tell Karabiner to ignore your regular keyboards. My rule
-  does this.
+**[Get the Proteus Builder on Amazon](https://link.amazon/B0fV9rfmP)**
 
-## Make one yours
-
-A normal mouse makes your hand fit the mouse. The Proteus hands you the blocks
-and invites you to play until it fits you.
-**[Proteus Builder on Amazon](https://link.amazon/B0fV9rfmP)**
-
-More reading:
-[Byowave](https://byowave.com/) ·
+More reading: [Byowave](https://byowave.com/) ·
 [Jacek Fedoryński's hardware deep dive](https://blog.jfedor.org/2026/02/byowave-proteus-controller.html) ·
 Can I Play That? reviews of the
 [Builder](https://caniplaythat.com/2026/03/31/byowave-proteus-builder-accessibility-review/)
