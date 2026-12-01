@@ -61,7 +61,7 @@ final class Engine {
         holdTime = 0; remX = 0; remY = 0; remV = 0
         live.set(\.layerIndex, i); live.set(\.action, action); live.set(\.layerName, layer.name)
         if action != .pointer {
-            anchor = CGEvent(source: nil)?.location ?? .zero; prevAnchor = anchor; anchorSetAt = 0
+            anchor = CGEvent(source: nil)?.location ?? .zero; anchorGuessed = false
         }
         updateFreeze()
         updateBadge()
@@ -111,8 +111,13 @@ final class Engine {
 
     // Pointer lock: in a scroll or volume layer the pointer stays put. macOS moves the
     // pointer before any app sees the event, so dropping events isn't enough: we put
-    // it back where it was. Motion while the stick is idle (a trackpad) moves it.
-    private var anchor = CGPoint.zero, prevAnchor = CGPoint.zero, anchorSetAt = 0.0
+    // it back where it was. Motion from another mouse or trackpad moves the anchor.
+    private var anchor = CGPoint.zero
+    // When we can't tell which device moved the pointer we guess by timing. A guess can
+    // be wrong for the first few events of a stick push (the system's copy of the motion
+    // can arrive before the Proteus's own report), so remember where the pointer was
+    // before that motion began, and go back there if it turns out to be the Proteus's.
+    private var guessStart = -100.0, guessLast = -100.0, guessFrom = CGPoint.zero, anchorGuessed = false
     private var lastActivity = -100.0   // last time the Proteus sent anything
     private var badgeAt = CGPoint(x: -1, y: -1), pointerMovedAt = 0.0
     private var badgeWaitsForProteus = false
@@ -231,8 +236,8 @@ final class Engine {
             if v != 0 {
                 lastMove = now
                 if action != .pointer, prefs.lockPointer {
-                    // The system may have just let this motion through as "not the Proteus's".
-                    if now - anchorSetAt < 0.02 { anchor = prevAnchor; updateBadge() }
+                    // We may have just guessed the start of this push was another mouse.
+                    if anchorGuessed, now - guessStart < 0.05 { anchor = guessFrom; anchorGuessed = false; updateBadge() }
                     holdPointer()
                 }
             }
@@ -308,8 +313,12 @@ final class Engine {
             let type: CGEventType = b == 0 ? (down ? .leftMouseDown : .leftMouseUp)
                 : b == 1 ? (down ? .rightMouseDown : .rightMouseUp)
                 : (down ? .otherMouseDown : .otherMouseUp)
+            // While the pointer is held still, click exactly where it's held, even if a
+            // push of the stick has nudged it for an instant before being put back.
+            let locked = action != .pointer && prefs.lockPointer && warping
+            if locked { holdPointer() }
             event = CGEvent(mouseEventSource: nil, mouseType: type,
-                            mouseCursorPosition: CGEvent(source: nil)?.location ?? .zero,
+                            mouseCursorPosition: locked ? anchor : CGEvent(source: nil)?.location ?? .zero,
                             mouseButton: CGMouseButton(rawValue: UInt32(b)) ?? .center)
             event?.setIntegerValueField(.mouseEventButtonNumber, value: b)
             if down {   // two quick presses make a double-click
@@ -636,12 +645,20 @@ final class Engine {
             return nil
         default:   // pointer motion
             if action != .pointer {
-                if now - lastMove < stickActive {   // the Proteus's: apps don't see it, pointer stays
+                // Ask the event which device sent it; if it can't say, go by timing.
+                let sender = EventSender.isProteus(event)
+                if sender ?? (now - lastMove < stickActive) {   // the Proteus's: apps don't see it, pointer stays
                     if prefs.lockPointer { holdPointer() }
                     return nil
                 }
                 if prefs.lockPointer {   // a trackpad or mouse: let it move the pointer
-                    prevAnchor = anchor; anchor = event.location; anchorSetAt = now
+                    if sender == nil {
+                        if now - guessLast > 0.1 { guessStart = now; guessFrom = anchor }   // a new burst of motion
+                        guessLast = now; anchorGuessed = true
+                    } else {
+                        anchorGuessed = false
+                    }
+                    anchor = event.location
                 }
                 if prefs.pointerBadge, prefs.badgeHidesOnMove {   // out of the way at once
                     pointerMovedAt = now

@@ -460,7 +460,7 @@ struct ScrollingPane: View {
                     }
                 }
                 Toggle("Hide the pointer while scrolling", isOn: $prefs.hidePointer)
-                SliderRow(title: "Other mice take over after the stick rests", value: $prefs.yieldAfter, range: 0.015...0.3) {
+                SliderRow(title: "Fallback: other mice take over after the stick rests", value: $prefs.yieldAfter, range: 0.015...0.3) {
                     "\(Int(($0 * 1000).rounded())) ms"
                 }
                 .disabled(!prefs.lockPointer)
@@ -468,7 +468,7 @@ struct ScrollingPane: View {
                 Text("Pointer")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("In scroll and volume layers the pointer stays where it is, so the page under it doesn't change. Your trackpad still moves it. The badge stands in for a scroll cursor.")
+                    Text("In scroll and volume layers the pointer stays where it is, so the page under it doesn't change. Your trackpad still moves it, right away: each movement is matched to the device that made it. (The fallback delay is only used when macOS can't say which device it was, for example through Karabiner.) The badge stands in for a scroll cursor.")
                     if live.action != .pointer, prefs.lockPointer {
                         Text(live.pointerFrozen ? "Now: holding the Proteus's mouse, so it can't move the pointer."
                                                 : "Now: putting the pointer back on every movement (the Proteus's mouse can't be held on its own).")
