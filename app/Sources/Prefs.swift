@@ -164,6 +164,11 @@ final class Prefs: ObservableObject {
             trigger = .stickClick
         }
         remaps = d.data(forKey: "remaps").flatMap { try? JSONDecoder().decode([Remap].self, from: $0) } ?? []
+        if d.bool(forKey: "demo"), remaps.isEmpty {   // sample remaps for documentation screenshots
+            remaps = [Remap(from: Trigger(page: 7, usage: 0x1B), to: Output(kind: .mouse, button: 1)),
+                      Remap(from: Trigger(page: 7, usage: 0x1C), to: Output(kind: .key, key: 0x07, command: true, control: true)),
+                      Remap(from: Trigger(page: 7, usage: 0x2C), to: Output(kind: .action, system: .missionControl))]
+        }
         behavior = ButtonBehavior(rawValue: d.string(forKey: "behavior") ?? "") ?? .toggle
         indicator = Indicator(rawValue: d.string(forKey: "indicator") ?? "") ?? .iconOnly
         hudPlace = HUDPlace(rawValue: d.string(forKey: "hudPlace") ?? "") ?? .pointer

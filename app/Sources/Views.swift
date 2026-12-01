@@ -742,93 +742,98 @@ struct RemapRow: View {
     @ObservedObject var prefs = Prefs.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("When").foregroundStyle(.secondary)
-                DetectButton(id: remap.id, current: remap.from) { remap.from = $0 }
-                Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            // Line 1: which Proteus button → what kind of thing it does.
+            HStack(spacing: 8) {
+                DetectButton(id: remap.id, current: remap.from, labelWidth: 100) { remap.from = $0 }
+                Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                Picker("", selection: $remap.to.kind) {
+                    Label("Mouse button", systemImage: "computermouse").tag(Output.Kind.mouse)
+                    Label("Key or shortcut", systemImage: "keyboard").tag(Output.Kind.key)
+                    Label("Action", systemImage: "sparkles").tag(Output.Kind.action)
+                    Label("Layer", systemImage: "square.3.layers.3d").tag(Output.Kind.layer)
+                }
+                .labelsHidden()
+                .frame(width: 170)
+                Spacer(minLength: 0)
                 Button(role: .destructive, action: delete) {
                     Image(systemName: "minus.circle.fill")
                 }
                 .buttonStyle(.borderless)
                 .help("Remove this remap")
             }
-            HStack(spacing: 10) {
-                Text("do").foregroundStyle(.secondary)
-                Picker("", selection: $remap.to.kind) {
-                    Text("Mouse button").tag(Output.Kind.mouse)
-                    Text("Key").tag(Output.Kind.key)
-                    Text("Layer").tag(Output.Kind.layer)
-                    Text("Action").tag(Output.Kind.action)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                if remap.to.kind == .action {
-                    Picker("", selection: $remap.to.system) {
-                        ForEach(SystemAction.allCases) { Text($0.title).tag($0) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                } else if remap.to.kind == .key {
+            // Line 2: just the options for that kind.
+            detail
+                .padding(.leading, 28)
+            if let from = remap.from, from == prefs.trigger {
+                Label("This is the mode button, so it switches layers instead.", systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange)
+                    .padding(.leading, 28)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch remap.to.kind {
+        case .mouse:
+            Picker("", selection: $remap.to.button) {
+                ForEach(1...32, id: \.self) { Text(Output.buttonName($0)).tag($0) }
+            }
+            .labelsHidden()
+            .frame(maxWidth: 220, alignment: .leading)
+        case .key:
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
                     Text(remap.to.name)
                         .font(.system(.body, design: .rounded).weight(.semibold))
                         .padding(.horizontal, 10).padding(.vertical, 3)
                         .background(.fill.tertiary, in: .rect(cornerRadius: 7))
                         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.separator))
                     ShortcutRecorder(output: $remap.to)
-                } else if remap.to.kind == .layer {
-                    Picker("", selection: $remap.to.layer) {
-                        Text("Choose…").tag(UUID?.none)
-                        ForEach(prefs.layers) { Text($0.name).tag(UUID?.some($0.id)) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    Picker("", selection: $remap.to.momentary) {
-                        Text("Switch").tag(false)
-                        Text("While held").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                } else if remap.to.kind == .mouse {
-                    Picker("", selection: $remap.to.button) {
-                        ForEach(1...32, id: \.self) { Text(Output.buttonName($0)).tag($0) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
                 }
-            }
-            if remap.to.kind == .key {
-                // Or build it by hand: modifiers, then the key.
-                HStack(spacing: 14) {
-                    Text("or set").foregroundStyle(.secondary)
-                    Toggle("⌃ Control", isOn: $remap.to.control)
-                    Toggle("⌥ Option", isOn: $remap.to.option)
+                HStack(spacing: 10) {
+                    Toggle("⌃ Ctrl", isOn: $remap.to.control)
+                    Toggle("⌥ Opt", isOn: $remap.to.option)
                     Toggle("⇧ Shift", isOn: $remap.to.shift)
-                    Toggle("⌘ Command", isOn: $remap.to.command)
+                    Toggle("⌘ Cmd", isOn: $remap.to.command)
                     Picker("", selection: $remap.to.key) {
                         ForEach(Trigger.keyChoices, id: \.self) { Text(Trigger.keyNames[$0] ?? "?").tag($0) }
                     }
                     .labelsHidden()
-                    .fixedSize()
+                    .frame(width: 120)
                 }
                 .toggleStyle(.checkbox)
                 .font(.callout)
-                .padding(.leading, 28)
             }
-            if remap.to.kind == .action {
-                Text("Uses macOS's standard shortcut for this. If you've changed it in System Settings → Keyboard → Keyboard Shortcuts, set it back or use a Key remap instead.")
+        case .action:
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("", selection: $remap.to.system) {
+                    ForEach(SystemAction.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 260, alignment: .leading)
+                Text("Uses macOS's standard shortcut. If you've changed it in System Settings → Keyboard → Keyboard Shortcuts, use a Key remap instead.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 28)
             }
-            if let from = remap.from, from == prefs.trigger {
-                Label("This is the mode button, so it switches modes instead.", systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.orange)
+        case .layer:
+            HStack(spacing: 10) {
+                Picker("", selection: $remap.to.layer) {
+                    Text("Choose a layer…").tag(UUID?.none)
+                    ForEach(prefs.layers) { Text($0.name).tag(UUID?.some($0.id)) }
+                }
+                .labelsHidden()
+                .frame(width: 160)
+                Picker("", selection: $remap.to.momentary) {
+                    Text("Switch").tag(false)
+                    Text("While held").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
             }
         }
-        .padding(.vertical, 4)
     }
 }
 
