@@ -104,7 +104,7 @@ No keep-alive is needed.
 | Command | Internal? | Meaning |
 |---|---|---|
 | 0x02 | yes | **Announce**, 28 bytes. Bytes 0–5 are the wireless address (private, so don't log them). Then 8–9 vendor ID, 10–11 product ID, and 12–19 firmware as four 16-bit little-endian numbers. Each announce means the controller has (re)connected. **[tested]** |
-| 0x03 | yes | **Status**, about every 20 seconds. Bit 7 of byte 0 = a controller is linked. Bits 2–3 = battery type, bits 0–1 = battery level (0–3). We haven't confirmed these battery bits on the Proteus. **[code]** |
+| 0x03 | yes | **Status**, about every 20 seconds. Bit 7 of byte 0 = a controller is linked. Bits 2–3 = battery type, bits 0–1 = battery level (0–3). The Proteus sends `8A` while connected (linked, battery level 2) and `0A` once the controller is switched off. **[tested]** |
 | 0x07 | yes | **Guide button.** Bit 0 of byte 0. **[code]** |
 | 0x20 | no | **Input**, layout below. The Proteus's payload is 32 bytes (36-byte packets). **[tested]** |
 
@@ -119,6 +119,13 @@ No keep-alive is needed.
 | 6–7, 8–9 | Left stick X, Y: signed 16-bit, little-endian. Y is positive when pushed up |
 | 10–11, 12–13 | Right stick X, Y |
 | length − 18 | bit 0 Share (`MAP_SHARE_BUTTON` in xpad) **[code]** |
+
+**How often input arrives** **[tested]**:
+- **At rest:** the controller only reports changes, so a resting controller sends nothing.
+- **While a stick is held pushed:** it reports about 50 times a second, because the stick is never perfectly still. The longest gap we measured while holding was 0.54 s.
+- **When the controller is switched off or drops out:** the reports simply stop, and the dongle only sends the "not linked" status about **5 seconds later**.
+
+So a host should treat "stick pushed, but no report for ~0.6 s" as the controller being gone. Otherwise the last stick position keeps acting, and the pointer runs away. Proteus Mac does exactly this.
 
 What gamepad mode gives you, compared with HID mode:
 - **True analog sticks** (signed 16-bit positions).
@@ -150,7 +157,7 @@ In the tables below, byte positions count from the start of the body, after the 
 |---|---|---|
 | `02 01` | Request the config header. Reply: `02 02`. **[tested]** | read-only |
 | `02 02` | Request all config pages. Reply: one `02 03` per page. **[tested]** | read-only |
-| `03 01 R G B 01` | Set the LED colour. The configurator's default is 22, 89, 106. The colour shows while the controller is paired to the dongle. **[code]** | persistent |
+| `03 01 R G B 01` | Set the light colour. The configurator's default is 22, 89, 106. **[tested]** over the cable: the blocks' light (the stick block's ring, for example) changes at once, while the power cube's ring stays blue, which seems to be its connection status. The header still reported the old colour afterwards, so it seems to be **live, not saved**. Whether the configurator saves it some other way is unknown. | live (apparently) |
 | `07 00 id slot value` | Write one setting slot of one module: mappings, stick north angle, inversion, dead zones, gyro. **[code]** | persistent |
 | `07 01 id 00 role` | Power cube start-up role: 0 auto, 1 fixed primary, 2 fixed secondary. The configurator warns about this one. **[code]** | persistent, caution |
 | `07 01 id 01 b` | Function-layer button: 0 hold, 1 toggle. **[code]** | persistent |
@@ -275,7 +282,9 @@ The layout is a **tree**: every module names its parent and the face it sits on.
 ## 5. Things we don't know yet
 
 - Whether the `07` report really is the battery level, and whether the dongle relays it.
-- Whether the LED colour command is saved on the controller (very likely, since the header reports the colour back).
+- Whether the light colour survives a restart. The command changes the light, but the header keeps reporting the old colour.
+- Whether the HID-mode dongle's data channel passes the light command on to the controller.
+- **Gamepad mode can't change the light.** The standard GIP LED command (`0A …`: off, bright, blink) had no visible effect on the Proteus. **[tested]**
 - What `FD 01` does, and what the module rotation values mean exactly.
 - Whether `05` live events arrive over the cable without first sending something.
 

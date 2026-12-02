@@ -313,6 +313,8 @@ final class Live: ObservableObject {
     @Published var hidConnected = false       // ...in HID mode
     @Published var gipOpen = false            // ...in controller (Xbox) mode, opened and started
     @Published var gipLinked = false          // that dongle says a controller is connected to it
+    @Published var gipBattery: Int?           // gamepad mode: the dongle's battery level, 0 (low) to 3 (full)
+    @Published var cable: CableInfo?          // the controller on its USB cable: details, blocks, battery
     @Published var gipError: String?          // why a controller-mode dongle couldn't be opened
     @Published var inputMonitoring = false
     @Published var accessibility = false

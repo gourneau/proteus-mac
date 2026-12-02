@@ -13,11 +13,12 @@ import SwiftUI
 // MARK: Settings
 
 enum Pane: String, CaseIterable, Identifiable {
-    case overview, scrolling, acceleration, modeButton, buttons, indicator, stats, general
+    case overview, controller, scrolling, acceleration, modeButton, buttons, indicator, stats, general
     var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: "Overview"
+        case .controller: "Controller"
         case .scrolling: "Scrolling"
         case .acceleration: "Acceleration"
         case .modeButton: "Layers"
@@ -30,6 +31,7 @@ enum Pane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: "gamecontroller"
+        case .controller: "cube.transparent"
         case .scrolling: "arrow.up.and.down"
         case .acceleration: "gauge.with.dots.needle.67percent"
         case .modeButton: "square.3.layers.3d"
@@ -59,6 +61,7 @@ struct SettingsView: View {
             Group {
                 switch pane.wrappedValue ?? .overview {
                 case .overview: OverviewPane(openSetup: openSetup)
+                case .controller: ControllerPane()
                 case .scrolling: ScrollingPane()
                 case .acceleration: AccelerationPane()
                 case .modeButton: LayersPane()
@@ -104,7 +107,10 @@ struct OverviewPane: View {
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .glassEffect(.regular, in: .capsule)
                     if let mode = live.modeName {   // which way the dongle is talking: gamepad (Xbox) or HID
-                        Label(mode, systemImage: live.gipOpen ? "gamecontroller.fill" : "keyboard")
+                        HStack(spacing: 14) {
+                            Label(mode, systemImage: live.gipOpen ? "gamecontroller.fill" : "keyboard")
+                            if let (words, icon) = batteryText(live) { Label(words, systemImage: icon) }
+                        }
                             .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                             .help(live.gipOpen
                                   ? "The dongle is in gamepad (Xbox) mode, the Proteus's default. Proteus Mac reads it directly: no setup in Byowave's configurator needed."
@@ -1407,5 +1413,175 @@ struct Step<Actions: View>: View {
         .padding(16)
         .background(.fill.quinary, in: .rect(cornerRadius: 18))
         .opacity(done ? 0.75 : 1)
+    }
+}
+
+
+// MARK: Controller
+
+/// Battery as words and an icon: a percentage over the cable, or the dongle's 0-3 level.
+func batteryText(_ live: Live) -> (String, String)? {
+    if let pct = live.cable?.battery {
+        return ("\(pct)%, charging", "battery.100percent.bolt")
+    }
+    if let level = live.gipBattery {
+        let words = ["Low", "OK", "Good", "Full"][max(0, min(3, level))]
+        let icon = ["battery.25percent", "battery.50percent", "battery.75percent", "battery.100percent"][max(0, min(3, level))]
+        return (words, icon)
+    }
+    return nil
+}
+
+struct ControllerPane: View {
+    @ObservedObject var live = Live.shared
+    @State private var light = Color(red: 22 / 255, green: 89 / 255, blue: 106 / 255)
+    @State private var lightLoaded = false
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Mode") {
+                    if let mode = live.modeName {
+                        Label(mode, systemImage: live.gipOpen ? "gamecontroller.fill" : "keyboard")
+                    } else {
+                        Text("Not connected").foregroundStyle(.secondary)
+                    }
+                }
+                LabeledContent("Battery") {
+                    if let (words, icon) = batteryText(live) {
+                        Label(words, systemImage: icon)
+                    } else {
+                        Text(live.cable != nil ? "Reading…" : "Shown in gamepad mode, or with the USB cable")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                LabeledContent("USB cable") {
+                    Text(live.cable != nil ? "Connected" : "Not connected").foregroundStyle(live.cable != nil ? .primary : .secondary)
+                }
+            } header: {
+                Text("Connection")
+            } footer: {
+                Text("Gamepad mode is how the Proteus ships, and works with no setup. In HID mode it acts as a keyboard and mouse, using the mappings saved on it. In gamepad mode the dongle reports the battery as a rough level; with the USB cable plugged in you see the percentage.")
+            }
+
+            Section {
+                if let cable = live.cable, cable.complete, !cable.modules.isEmpty {
+                    BuildTree(modules: cable.modules)
+                } else {
+                    Label(live.cable == nil ? "Plug the Proteus into this Mac with its USB cable to see how it's built."
+                                            : "Reading the controller…",
+                          systemImage: "cable.connector")
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Your build")
+            } footer: {
+                if let cable = live.cable, cable.complete {
+                    Text("Read from the controller: each block and where it's attached. Snap blocks on or off and this updates. Firmware \(cable.firmware).")
+                }
+            }
+
+            Section {
+                HStack {
+                    ColorPicker("Light colour", selection: $light, supportsOpacity: false)
+                    Spacer()
+                    Button("Set Light") { setLight(light) }
+                        .buttonStyle(.glassProminent)
+                }
+                HStack {
+                    ForEach(LightPreset.all) { preset in
+                        Button { light = preset.color; setLight(preset.color) } label: {
+                            Circle().fill(preset.color).frame(width: 22, height: 22)
+                                .overlay(Circle().strokeBorder(.white.opacity(0.4), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .help(preset.name)
+                    }
+                    Spacer()
+                    Button("Byowave Default") {
+                        light = LightPreset.byowave.color; setLight(LightPreset.byowave.color)
+                    }
+                }
+            } header: {
+                Text("Light")
+            } footer: {
+                Text(live.cable == nil
+                     ? "Needs the USB cable: the colour is set over it. (In gamepad mode the dongle can't change the light.)"
+                     : "Changes the light on the controller's blocks right away. The power cube's own ring shows whether it's connected, so it stays blue.")
+            }
+            .disabled(live.cable?.complete != true)
+        }
+        .formStyle(.grouped)
+        .onAppear { loadLight() }
+        .onChange(of: live.cable?.led ?? []) { loadLight() }
+    }
+
+    private func loadLight() {
+        guard let led = live.cable?.led, led.count == 3, !lightLoaded else { return }
+        light = Color(red: Double(led[0]) / 255, green: Double(led[1]) / 255, blue: Double(led[2]) / 255)
+        lightLoaded = true
+    }
+
+    private func setLight(_ color: Color) {
+        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return }
+        ProteusCable.shared.setLight(r: Int((c.redComponent * 255).rounded()), g: Int((c.greenComponent * 255).rounded()),
+                                     b: Int((c.blueComponent * 255).rounded()))
+    }
+}
+
+struct LightPreset: Identifiable {
+    let name: String
+    let color: Color
+    var id: String { name }
+    static let byowave = LightPreset(name: "Byowave teal", color: Color(red: 22 / 255, green: 89 / 255, blue: 106 / 255))
+    static let all = [
+        LightPreset(name: "Blue", color: Color(red: 0, green: 0.35, blue: 1)),
+        LightPreset(name: "Purple", color: Color(red: 0.6, green: 0.2, blue: 1)),
+        LightPreset(name: "Pink", color: Color(red: 1, green: 0.2, blue: 0.6)),
+        LightPreset(name: "Orange", color: Color(red: 1, green: 0.45, blue: 0)),
+        LightPreset(name: "Green", color: Color(red: 0.1, green: 0.9, blue: 0.3)),
+        LightPreset(name: "White", color: .white),
+    ]
+}
+
+/// The blocks as a tree: each one under the block it's attached to.
+struct BuildTree: View {
+    let modules: [ProteusModule]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(rows, id: \.module.id) { row in
+                HStack(spacing: 10) {
+                    Image(systemName: row.module.symbol)
+                        .frame(width: 22).foregroundStyle(.tint)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.module.name).font(.body.weight(.medium))
+                        if let parent = row.parent {
+                            Text("On the \(ProteusModule.faceName(row.module.face)) of the \(parent.name.lowercased())")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("Everything else attaches to this").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.leading, CGFloat(row.depth) * 26)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private struct Row { let module: ProteusModule; let parent: ProteusModule?; let depth: Int }
+
+    private var rows: [Row] {
+        var out: [Row] = []
+        func walk(_ m: ProteusModule, depth: Int) {
+            guard out.count < 40, !out.contains(where: { $0.module.id == m.id }) else { return }
+            out.append(Row(module: m, parent: modules.first { $0.id == m.parent }, depth: depth))
+            for child in modules.filter({ $0.parent == m.id }).sorted(by: { ($0.face ?? 9) < ($1.face ?? 9) }) {
+                walk(child, depth: depth + 1)
+            }
+        }
+        for root in modules.filter({ $0.parent == nil || !modules.map(\.id).contains($0.parent!) }) { walk(root, depth: 0) }
+        return out
     }
 }

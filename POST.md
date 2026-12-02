@@ -82,6 +82,10 @@ I built Proteus Mac with an AI coding agent ([Claude Code](https://claude.com/cl
 
 ![Layers in Proteus Mac](docs/settings-layers.png)
 
+With the USB cable plugged in, the **Controller** page reads your build straight from the controller, block by block, along with its battery level. It can also change the colour of the light. In gamepad mode the battery level comes through wirelessly too.
+
+![The Controller page in Proteus Mac, showing the build read from the controller](docs/settings-controller.png)
+
 ![Stats in Proteus Mac](docs/settings-stats.png)
 
 **Want to build your own tools?** [PROTOCOL.md](https://github.com/gourneau/proteus-mac/blob/main/PROTOCOL.md) in the repo documents how the Proteus talks over USB, covering gamepad mode, the configurator protocol, and reading the build layout.

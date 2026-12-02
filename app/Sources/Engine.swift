@@ -25,7 +25,6 @@ import IOKit.hid
 
 let byowaveVendor = 0x366C
 let proteusHIDProduct = 0x0006
-let proteusCableProduct = 0x0002          // the controller itself, on its USB charging cable
 private let matchWindow = 0.1              // s: a key event this close to a Proteus press is the Proteus's
 private let moveWindow = 0.05              // s: pointer motion this close to Proteus motion is the Proteus's
 private let holdDelay = 0.012              // s: how long an unmatched key waits for a late Proteus report
@@ -183,7 +182,12 @@ final class Engine {
             $0.bundleIdentifier?.hasPrefix("org.pqrs.Karabiner") == true
         })
         live.set(\.accessibility, axOK)
-        if !gipStarted { gipStarted = true; startGIP() }   // needs no permission
+        if !gipStarted {   // neither needs a permission
+            gipStarted = true
+            startGIP()
+            ProteusCable.shared.onChange = { [weak self] info in self?.live.set(\.cable, info) }
+            ProteusCable.shared.start()
+        }
         if manager == nil, inputOK { openHID() }
         if tap == nil, axOK { installTap() }
         if let tap, axOK, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
@@ -289,6 +293,7 @@ final class Engine {
         gipDongles = open.count
         live.set(\.gipOpen, !open.isEmpty)
         live.set(\.gipLinked, open.contains { $0.linked == true })
+        live.set(\.gipBattery, open.first { $0.linked == true && $0.batteryType != 0 }?.batteryLevel)
         live.set(\.gipError, open.isEmpty ? gipStatus.values.compactMap(\.error).first : nil)
         if !open.isEmpty { prefs.addControllerDefaults() }
     }

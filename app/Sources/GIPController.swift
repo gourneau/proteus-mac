@@ -64,6 +64,11 @@ struct GIPState: Equatable {
     var leftX: Int16 = 0, leftY: Int16 = 0, rightX: Int16 = 0, rightY: Int16 = 0
 
     func pressed(_ b: GIPButton) -> Bool { buttons & b.mask != 0 }
+    /// A stick pushed past ~10%: it keeps reporting while held, so silence means trouble.
+    var sticksPushed: Bool {
+        let far = { (v: Int16) in abs(Int(v)) > 3300 }
+        return far(leftX) || far(leftY) || far(rightX) || far(rightY)
+    }
     mutating func set(_ b: GIPButton, _ down: Bool) { if down { buttons |= b.mask } else { buttons &= ~b.mask } }
 }
 
@@ -214,6 +219,15 @@ private final class GIPSession {
     private var state = GIPState()
     private var status = GIPStatus()
 
+    /// The controller only reports changes, but a pushed stick is never perfectly still, so
+    /// it reports many times a second while held (the longest gap seen: about 0.5 s). If the
+    /// stick is pushed and the reports stop, the controller is gone (switched off, out of
+    /// range, asleep): let go at once, instead of waiting ~5 s for the dongle to say so.
+    /// Otherwise the pointer or page keeps moving on its own.
+    private static let staleAfter = 0.6
+    private var lastInput = DispatchTime.now()
+    private var watchdog: DispatchSourceTimer?
+
     init(id: UInt64, service: io_service_t) {
         self.id = id
         self.service = service
@@ -282,6 +296,7 @@ private final class GIPSession {
         readErrors = 0
         // Two reads in flight, so nothing is missed while one is being handled.
         read(); read()
+        startWatchdog()
         // This dongle doesn't always announce itself (it remembers the session across
         // opens), so start the controller right away; an announce later starts it again.
         sendInit()
@@ -301,6 +316,7 @@ private final class GIPSession {
 
     private func teardown(unplugged: Bool) {
         stopping = true
+        watchdog?.cancel(); watchdog = nil
         inPipe = nil; outPipe = nil
         iface?.destroy(); iface = nil
         if interfaceService != 0 { IOObjectRelease(interfaceService); interfaceService = 0 }
@@ -419,6 +435,7 @@ private final class GIPSession {
             update(s)
         case (0x20, false) where payload.count >= 14:  // input
             status.inputReports += 1
+            lastInput = .now()
             if status.inputLength != payload.count { status.inputLength = payload.count; publishStatus() }
             update(GIPSession.parseInput(payload, previous: state))
         default:
@@ -460,6 +477,22 @@ private final class GIPSession {
 
     /// Everything up (the controller left, or started again).
     private func release() { update(GIPState()) }
+
+    private func startWatchdog() {
+        watchdog?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: q)
+        t.schedule(deadline: .now() + 0.1, repeating: 0.1)
+        t.setEventHandler { [weak self] in
+            guard let self, !self.stopping, self.state.sticksPushed else { return }
+            let quiet = Double(DispatchTime.now().uptimeNanoseconds - self.lastInput.uptimeNanoseconds) / 1e9
+            if quiet > GIPSession.staleAfter {
+                self.log?(String(format: "no reports for %.1f s with the stick pushed: letting go", quiet))
+                self.release()
+            }
+        }
+        t.resume()
+        watchdog = t
+    }
 
     private func publishStatus() {
         let s = status
