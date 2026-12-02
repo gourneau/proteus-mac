@@ -21,6 +21,7 @@ import IOKit.hid
 
 let byowaveVendor = 0x366C
 let proteusHIDProduct = 0x0006
+let proteusCableProduct = 0x0002          // the controller itself, on its USB charging cable
 private let matchWindow = 0.1              // s: a key event this close to a Proteus press is the Proteus's
 private let moveWindow = 0.05              // s: pointer motion this close to Proteus motion is the Proteus's
 private let holdDelay = 0.012              // s: how long an unmatched key waits for a late Proteus report
@@ -543,7 +544,7 @@ final class Engine {
     static func byowaveUSBProducts() -> Set<Int> {
         var found = Set<Int>()
         let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary
-        match["idVendor"] = byowaveVendor
+        match[kIOPropertyMatchKey] = ["idVendor": byowaveVendor]   // USB matching ignores a bare idVendor
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, match, &iterator) == KERN_SUCCESS else { return found }
         defer { IOObjectRelease(iterator) }

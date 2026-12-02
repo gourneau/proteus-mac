@@ -123,7 +123,7 @@ struct OverviewPane: View {
                         }
                         Metric(title: "Hold boost", value: String(format: "%.1f", live.boost), unit: "×")
                         Text(live.connected ? "Push the stick to see how it responds. In a scroll layer the page moves too."
-                                            : "Connect the Proteus dongle in HID mode to see the stick here.")
+                                            : "Plug in the wireless dongle (in HID mode) to see the stick here.")
                             .font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -165,13 +165,20 @@ struct ConnectionCard: View {
     var body: some View {
         let usb = live.usbProducts
         let dongleHID = live.connected || usb.contains(proteusHIDProduct)
+        let cable = usb.contains(proteusCableProduct)
         VStack(alignment: .leading, spacing: 8) {
+            // The two ways to plug in: the wireless dongle, and the USB cable.
             if dongleHID {
-                Row(state: .ok, text: "Dongle plugged in, in HID mode")
+                Row(state: .ok, text: "Wireless dongle plugged in, in HID mode")
             } else if usb.contains(0x0005) {
-                Row(state: .warn, text: "Dongle is in controller (Xbox) mode. Switch it to HID in Byowave's configurator.")
-            } else {
-                Row(state: .off, text: "Dongle not plugged in")
+                Row(state: .warn, text: "Wireless dongle is in controller (Xbox) mode. Switch it to HID in Byowave's configurator.")
+            } else if !cable {
+                Row(state: .off, text: "Nothing plugged in. Plug in the wireless dongle, or connect the Proteus with its USB cable.")
+            }
+            if cable {
+                Row(state: dongleHID ? .ok : .info, text: dongleHID
+                    ? "USB cable connected too: charging, and Byowave's configurator can reach it"
+                    : "Connected by USB cable")
             }
             if live.heardInput && live.controllerActive {
                 Row(state: .ok, text: "Controller on and responding")
@@ -179,11 +186,10 @@ struct ConnectionCard: View {
                 Row(state: .off, text: "Controller quiet for a while. If it's off, press the power button (the triangle) on its power cube.")
             } else if dongleHID {
                 Row(state: .warn, text: "Controller off or asleep. Turn it on with the power button (the triangle) on its power cube, then press any button.")
+            } else if cable {
+                Row(state: .warn, text: "Over the cable the Proteus charges and talks to Byowave's configurator, but it doesn't send mouse or keyboard input. To use the stick and buttons, plug in the wireless dongle too (the cable can stay connected).")
             } else {
-                Row(state: .off, text: "Controller: waiting for the dongle")
-            }
-            if usb.contains(0x0002) {
-                Row(state: .info, text: "Charger cable connected (used by Byowave's configurator)")
+                Row(state: .off, text: "Controller: waiting for the dongle or cable")
             }
             if dongleHID && !(live.heardInput && live.controllerActive) {
                 LightsGuide()
@@ -1233,7 +1239,12 @@ struct SetupView: View {
                 Step(number: 3, done: live.connected && live.heardInput, title: "Connect the Proteus",
                      detail: "The Proteus needs to be in HID mode, with the stick set to mouse. You set that in Byowave's configurator, over the charger cable. Then press the stick in to switch layers.") {
                     VStack(alignment: .leading, spacing: 6) {
-                        StatusLine(ok: live.connected, text: live.connected ? "Dongle plugged in" : "Plug the USB dongle into this Mac")
+                        StatusLine(ok: live.connected, text: live.connected ? "Wireless dongle plugged in"
+                                   : live.usbProducts.contains(0x0005)
+                                   ? "The wireless dongle is plugged in, but it's in controller (Xbox) mode, which macOS can't read. Connect the Proteus by its USB cable, open Byowave's configurator below, and set Output Mode to HID."
+                                   : live.usbProducts.contains(proteusCableProduct)
+                                   ? "Connected by USB cable. That charges it and lets Byowave's configurator reach it, but the stick and buttons only reach your Mac through the wireless dongle: plug that in too."
+                                   : "Plug the wireless dongle into this Mac")
                         StatusLine(ok: live.heardInput, text: live.heardInput ? "Controller on and responding"
                                    : live.connected ? "Turn the controller on with the power button (the triangle) on its power cube, then press any button"
                                    : "Then turn the controller on with its power button (the triangle)")
