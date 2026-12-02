@@ -45,6 +45,8 @@ Byowave keeps sharpening it, too. A recent firmware update made input response [
 
 ![Remapping the Builder in the configurator](docs/configurator-remap.jpg)
 
+![Byowave's configurator in Chrome on my Mac, showing my build in 3D](docs/configurator-mac-chrome.png)
+
 *Product photos and configurator images: Byowave. For a closer look at the configurator, see [Jacek Fedoryński's write-up](https://blog.jfedor.org/2026/02/byowave-proteus-controller.html).*
 
 <!-- Swap in your own screenshot when the controller's connected:
@@ -74,6 +76,7 @@ I built Proteus Mac with an AI coding agent ([Claude Code](https://claude.com/cl
 - **Scrolling that matches your thumb.** Nudge the stick and the page creeps. Push it to the edge and it flies, picking up speed the longer you hold it. It runs in step with your display's refresh — with Smooth wheel, Trackpad, or Classic wheel styles, optional glide, pointer lock that hands right back to your regular mouse or trackpad, and a small Liquid Glass scroll badge — using ideas borrowed (and credited) from [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix).
 - **Remap anything.** Turn any button into a click, a key or recorded shortcut, a macOS action like Mission Control or switching Spaces, a jump to another layer, or one of mouse buttons 6 to 32. Because no ordinary mouse has those buttons, they make clean shortcut triggers. Unmapped Proteus keys are blocked by default so you don't get stray letters or beeps.
 - **Fun stats and shareable setups.** It keeps a private, on-Mac tally of how far you've scrolled — converted to real size from your display, in fun units from bananas to marathons or metric and US units — plus time spent scrolling, layer switches, and more. You can export your setup as JSON to share, and the app handles updates from GitHub on its own.
+- **Plug in and go.** The Proteus ships in Xbox-style gamepad mode, and Proteus Mac reads that mode directly: no Byowave account, no configurator, no extra permissions. The Overview shows whether you're in gamepad or HID mode, and HID mode still works exactly as before.
 - **Point and press.** Click Detect, press any button on the Proteus, and the app learns it automatically. You never have to guess what key code it sends. The Overview page also gives you a live stick preview and a connection card for your dongle and controller.
 
 ![Layers in Proteus Mac](docs/settings-layers.png)
@@ -85,8 +88,8 @@ I built Proteus Mac with an AI coding agent ([Claude Code](https://claude.com/cl
 ## A few things I learned
 
 - **Plug in the charging cable to configure it.** If you connect over the dongle in HID mode, Chrome reports "No compatible devices found," because [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API) blocks websites from accessing keyboards and mice. Over the cable, the configurator connects immediately.
-- **Stick to HID mode on a Mac.** macOS doesn't recognize the Proteus's Xbox-style game mode out of the box, and you don't need it for mouse and keyboard use.
-- **Want to use it as a game controller on a Mac anyway?** There are a few routes, though I haven't tested them and they'll likely need small tweaks (the exact kind an AI agent handles well): [SDL3](https://github.com/libsdl-org/SDL) built with libusb already knows the Proteus ([gip-pad](https://github.com/patodois/gip-pad) shows how), [macgip](https://github.com/leetrout/macgip) is a macOS driver for Xbox-protocol controllers that would need the Proteus's device ID added, and [HID Remapper](https://www.remapper.org/) handles the translation in hardware. (I'm tracking [Xbox/GIP mode support](https://github.com/gourneau/proteus-mac/issues/1) and [controlling other Macs from one Proteus](https://github.com/gourneau/proteus-mac/issues/2) as research ideas for later.)
+- **On a Mac, either mode works with Proteus Mac.** macOS has no driver for the Proteus's Xbox-style gamepad mode, so on its own the Mac ignores it. Proteus Mac talks to the dongle directly in that mode, so a Proteus straight out of the box (it ships in gamepad mode) works with no setup at all. HID mode works too, if you'd rather keep your mappings on the controller.
+- **Want to use it as a game controller for games on a Mac?** There are a few routes, though I haven't tested them and they'll likely need small tweaks (the exact kind an AI agent handles well): [SDL3](https://github.com/libsdl-org/SDL) built with libusb already knows the Proteus ([gip-pad](https://github.com/patodois/gip-pad) shows how), [macgip](https://github.com/leetrout/macgip) is a macOS driver for Xbox-protocol controllers that would need the Proteus's device ID added, and [HID Remapper](https://www.remapper.org/) handles the translation in hardware. (I'm tracking [Xbox/GIP mode support](https://github.com/gourneau/proteus-mac/issues/1) and [controlling other Macs from one Proteus](https://github.com/gourneau/proteus-mac/issues/2) as research ideas for later.)
 - **Watch Karabiner around your other keyboards.** If you remap keys in macOS System Settings, configure Karabiner to ignore your regular keyboards. The [rule in my repo](https://github.com/gourneau/proteus-mac/blob/main/karabiner/devices.json) already does.
 
 ## Why it stays on my desk
