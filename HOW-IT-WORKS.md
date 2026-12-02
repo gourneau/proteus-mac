@@ -1,6 +1,6 @@
 # How it works
 
-Both options in this repository rely on the Proteus controller's **HID mode**. Over radio, the USB dongle (`366c:0006`, vendor `0x366c` / `13932`, product `0x0006` / `6`) presents itself to macOS as a standard USB keyboard and mouse: the stick sends mouse motion and the buttons send the keystrokes saved on the controller.
+Both options in this repository can use the Proteus controller's **HID mode**, and Proteus Mac also reads the dongle directly in **controller (Xbox) mode** (see [Controller (Xbox) mode](#controller-xbox-mode) below). In HID mode, the USB dongle (`366c:0006`, vendor `0x366c` / `13932`, product `0x0006` / `6`) presents itself to macOS as a standard USB keyboard and mouse: the stick sends mouse motion and the buttons send the keystrokes saved on the controller.
 
 Mappings live on the controller itself and are edited in the [Proteus web app](https://proteusapp.byowave.com/proteus) over the **charger cable** (`366c:0002`), because Chrome's WebHID hides keyboard and mouse devices when the dongle is in HID mode.
 
@@ -60,6 +60,17 @@ sequenceDiagram
     You->>Tap: Push stick
     Tap->>App: Pointer movement passes through
 ```
+
+### Controller (Xbox) mode
+
+When the dongle is set to Byowave's Xbox output it shows up as `366c:0005`: an Xbox One style controller speaking **GIP** (Gaming Input Protocol), with one vendor-class interface (`FF/47/D0`) and two interrupt endpoints. macOS has no driver for it and leaves it unconfigured, so nothing reaches the system's event stream. Proteus Mac drives it from user space instead (`GIPController.swift`), with no setup in Byowave's configurator:
+
+1. **Open it with `IOUSBHost`.** A matching notification on `IOUSBHostDevice` (vendor `0x366c`, product `0x0005`) starts one session per dongle, each on its own queue. The session opens the device (no capture, no entitlement, no permission prompt), sets configuration 1, opens interface 0, and copies the interrupt IN and OUT pipes from the descriptors. Opening it gives Proteus Mac sole use of the dongle while the app runs; on quit it is put back unconfigured, the way macOS left it.
+2. **Start the controller like an Xbox does.** It sends only standard GIP host packets: power on (`05`), LED on (`0A`), authentication done (`06`), and an acknowledgement (`01`) for any packet that asks for one. This dongle doesn't always announce itself (it remembers the session), so these go out right after opening; an announce (`02`) later means the controller (re)connected, so everything is released and the start packets are sent again. It never sends Byowave configuration commands or the serial-number request.
+3. **Read its input.** `20` reports carry the buttons, two 10-bit triggers and two absolute 16-bit sticks (the standard Xbox One layout); `07` is the Guide button; `03` status packets (about every 20 s) say whether a controller is connected and give a coarse battery level. Input only arrives when something changes. Packets for other GIP client ids (a second controller or accessory) are noted but not used.
+4. **Turn it into Mac input.** The sticks are absolute, so in **pointer** layers Proteus Mac moves the pointer itself, in step with the display: dead zone, response curve, then a speed setting, posted as ordinary mouse motion (or drags while a remapped click is held) and kept on the displays. In the other layers the stick's tilt feeds the same scroll, volume, app-switcher and Spaces pipeline as HID mode. There's nothing to lock or drop, because the system never sees the controller. Buttons become triggers on their own page (`0xFF47`), so **Detect**, remaps, per-layer remaps and the mode button all work as in HID mode. The left stick click (L3) is the mode button, and the first time it connects, A = left click, B = right click, D-pad = arrow keys and Menu = Return (edit or remove them in Settings → Buttons).
+
+Both kinds of dongle can be plugged in at once; each works its own way. Linux's `xpad.c` and SDL's `SDL_hidapi_xboxone.c` (both of which list the Proteus as an Xbox One controller) were the references for the protocol; Proteus Mac's code is its own.
 
 ## Option 2: Karabiner-Elements rule
 

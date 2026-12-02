@@ -103,7 +103,16 @@ struct OverviewPane: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .glassEffect(.regular, in: .capsule)
-                    SwitchHint(trigger: prefs.trigger, behavior: prefs.behavior)
+                    if let mode = live.modeName {   // which way the dongle is talking: gamepad (Xbox) or HID
+                        Label(mode, systemImage: live.gipOpen ? "gamecontroller.fill" : "keyboard")
+                            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            .help(live.gipOpen
+                                  ? "The dongle is in gamepad (Xbox) mode, the Proteus's default. Proteus Mac reads it directly: no setup in Byowave's configurator needed."
+                                  : "The dongle is in HID mode: the Proteus acts as a keyboard and mouse, using the mappings saved on it in Byowave's configurator.")
+                    }
+                    // Controller (Xbox) mode has its own mode button.
+                    SwitchHint(trigger: live.gipOpen && !live.hidConnected ? prefs.gipTrigger : prefs.trigger,
+                               behavior: prefs.behavior)
                         .padding(.top, 4)
                 }
 
@@ -123,7 +132,7 @@ struct OverviewPane: View {
                         }
                         Metric(title: "Hold boost", value: String(format: "%.1f", live.boost), unit: "×")
                         Text(live.connected ? "Push the stick to see how it responds. In a scroll layer the page moves too."
-                                            : "Plug in the wireless dongle (in HID mode) to see the stick here.")
+                                            : "Plug in the wireless dongle to see the stick here.")
                             .font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -164,19 +173,29 @@ struct ConnectionCard: View {
 
     var body: some View {
         let usb = live.usbProducts
-        let dongleHID = live.connected || usb.contains(proteusHIDProduct)
+        let dongleHID = live.hidConnected || usb.contains(proteusHIDProduct)
+        let dongleGIP = live.gipOpen || usb.contains(proteusGIPProduct)
+        let dongle = dongleHID || dongleGIP
         let cable = usb.contains(proteusCableProduct)
         VStack(alignment: .leading, spacing: 8) {
-            // The two ways to plug in: the wireless dongle, and the USB cable.
+            // The two ways to plug in: the wireless dongle (in either mode), and the USB cable.
             if dongleHID {
                 Row(state: .ok, text: "Wireless dongle plugged in, in HID mode")
-            } else if usb.contains(0x0005) {
-                Row(state: .warn, text: "Wireless dongle is in controller (Xbox) mode. Switch it to HID in Byowave's configurator.")
-            } else if !cable {
+            }
+            if dongleGIP {
+                if live.gipOpen {
+                    Row(state: .ok, text: "Wireless dongle plugged in, in controller (Xbox) mode. Works directly, no setup needed.")
+                } else if let error = live.gipError {
+                    Row(state: .warn, text: "Wireless dongle is in controller (Xbox) mode, but Proteus Mac can't open it: \(error). Trying again…")
+                } else {
+                    Row(state: .info, text: "Wireless dongle is in controller (Xbox) mode. Connecting…")
+                }
+            }
+            if !dongle && !cable {
                 Row(state: .off, text: "Nothing plugged in. Plug in the wireless dongle, or connect the Proteus with its USB cable.")
             }
             if cable {
-                Row(state: dongleHID ? .ok : .info, text: dongleHID
+                Row(state: dongle ? .ok : .info, text: dongle
                     ? "USB cable connected too: charging, and Byowave's configurator can reach it"
                     : "Connected by USB cable")
             }
@@ -184,14 +203,16 @@ struct ConnectionCard: View {
                 Row(state: .ok, text: "Controller on and responding")
             } else if live.heardInput {
                 Row(state: .off, text: "Controller quiet for a while. If it's off, press the power button (the triangle) on its power cube.")
-            } else if dongleHID {
+            } else if live.gipOpen && live.gipLinked {
+                Row(state: .info, text: "The dongle says a controller is connected. Move the stick or press a button to try it.")
+            } else if dongleHID || live.gipOpen {
                 Row(state: .warn, text: "Controller off or asleep. Turn it on with the power button (the triangle) on its power cube, then press any button.")
             } else if cable {
                 Row(state: .warn, text: "Over the cable the Proteus charges and talks to Byowave's configurator, but it doesn't send mouse or keyboard input. To use the stick and buttons, plug in the wireless dongle too (the cable can stay connected).")
             } else {
                 Row(state: .off, text: "Controller: waiting for the dongle or cable")
             }
-            if dongleHID && !(live.heardInput && live.controllerActive) {
+            if (dongleHID || live.gipOpen) && !(live.heardInput && live.controllerActive) {
                 LightsGuide()
             }
             if !live.ready {
@@ -383,11 +404,11 @@ struct SwitchHint: View {
     let behavior: ButtonBehavior
     var body: some View {
         let verb = behavior == .hold ? "Hold" : "Press"
-        let isDefault = trigger == .stickClick
+        let isDefault = trigger == .stickClick || trigger == .gipStickClick
         VStack(spacing: 2) {
             HStack(spacing: 6) {
                 Text(isDefault ? "\(verb) the stick in to switch layers" : "\(verb) \(trigger.name) to switch layers")
-                Text("(\(isDefault ? "E" : trigger.name))")
+                Text("(\(isDefault ? (trigger.isGIP ? "L3" : "E") : trigger.name))")
                     .font(.system(.callout, design: .rounded).weight(.semibold))
             }
             Text(isDefault ? "The default. Change it in Layers." : "Change it in Layers.")
@@ -481,6 +502,16 @@ struct ScrollingPane: View {
                     }
                 }
             }
+            if live.gipOpen || live.usbProducts.contains(proteusGIPProduct) {
+                Section {
+                    SliderRow(title: "Pointer speed at full tilt", value: $prefs.gipPointerSpeed, range: 150...4000) { "\(Int($0)) px/s" }
+                    SliderRow(title: "Stick dead zone", value: $prefs.gipDeadZone, range: 0.03...0.35) { "\(Int(($0 * 100).rounded()))%" }
+                } header: {
+                    Text("Controller (Xbox) mode")
+                } footer: {
+                    Text("With the dongle in controller mode, Proteus Mac moves the pointer itself in pointer layers: the further you push, the faster it goes. The dead zone keeps a stick that rests slightly off center from drifting; it also applies to scrolling.")
+                }
+            }
         }
         .formStyle(.grouped)
     }
@@ -510,6 +541,15 @@ struct LayersPane: View {
     @ObservedObject var prefs = Prefs.shared
     @ObservedObject var live = Live.shared
 
+    /// Show the controller (Xbox) mode button once that mode has been seen, or it's been changed.
+    private var showGIP: Bool {
+        live.gipOpen || live.usbProducts.contains(proteusGIPProduct) || prefs.gipTrigger != .gipStickClick
+    }
+
+    private func setModeButton(_ t: Trigger) {
+        if t.isGIP { prefs.gipTrigger = t } else { prefs.trigger = t }
+    }
+
     var body: some View {
         Form {
             Section {
@@ -531,8 +571,14 @@ struct LayersPane: View {
                 Text("Each layer decides what the stick does, and can have its own button remaps (Settings → Buttons). The mode button steps through the layers in its cycle, in this order. Give any layer its own button to jump straight to it: While held uses the layer only while you hold the button; Switch changes to it and stays.")
             }
             Section {
-                LabeledContent("Button") {
-                    DetectButton(id: Prefs.modeButtonID, current: prefs.trigger) { prefs.trigger = $0 }
+                // A controller-mode press sets the controller-mode button, any other the HID one.
+                LabeledContent(showGIP ? "Button (HID mode)" : "Button") {
+                    DetectButton(id: Prefs.modeButtonID, current: prefs.trigger) { setModeButton($0) }
+                }
+                if showGIP {
+                    LabeledContent("Button (controller mode)") {
+                        DetectButton(id: Prefs.gipModeButtonID, current: prefs.gipTrigger) { setModeButton($0) }
+                    }
                 }
                 Picker("Pressing it", selection: $prefs.behavior) {
                     Text("Goes to the next layer").tag(ButtonBehavior.toggle)
@@ -544,10 +590,17 @@ struct LayersPane: View {
                         Button("Use the stick click (E)") { prefs.trigger = .stickClick }.buttonStyle(.borderless)
                     }
                 }
+                if showGIP, prefs.gipTrigger != .gipStickClick {
+                    HStack {
+                        Spacer()
+                        Button("Use the stick click (L3) in controller mode") { prefs.gipTrigger = .gipStickClick }
+                            .buttonStyle(.borderless)
+                    }
+                }
             } header: {
                 Text("Mode button")
             } footer: {
-                Text("Out of the box, pressing the stick in sends E, so that's the default. To use another button, click Detect and press it. Only the Proteus's press counts. To jump straight to a layer, give it its own button above.")
+                Text("Out of the box, pressing the stick in sends E, so that's the default. To use another button, click Detect and press it. Only the Proteus's press counts. To jump straight to a layer, give it its own button above." + (showGIP ? " In controller (Xbox) mode the stick click (L3) switches layers instead; change that with its own Detect." : ""))
             }
             if prefs.layers.contains(where: { $0.stick == .volume }) {
                 Section {
@@ -736,6 +789,8 @@ struct ButtonsPane: View {
             Section {
                 Text("Mouse buttons 6–32 and F13–F20 are great for shortcuts: no real mouse or Mac keyboard sends them, so apps like dictation or launchers can use them without clashing with anything. To keep your keyboard untouched, map Proteus buttons to F13–F20 in the Proteus app and remap those here.")
                     .font(.callout).foregroundStyle(.secondary)
+                Text("In controller (Xbox) mode the buttons start out as A = left click, B = right click, D-pad = arrow keys and Menu = Return, and the stick click (L3) switches layers. Change or remove any of them here. Buttons with no remap do nothing.")
+                    .font(.callout).foregroundStyle(.secondary)
             } header: {
                 Text("Tips")
             }
@@ -773,7 +828,7 @@ struct RemapRow: View {
             // Line 2: just the options for that kind.
             detail
                 .padding(.leading, 28)
-            if let from = remap.from, from == prefs.trigger {
+            if let from = remap.from, prefs.isModeButton(from) {
                 Label("This is the mode button, so it switches layers instead.", systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange)
                     .padding(.leading, 28)
@@ -1209,8 +1264,10 @@ struct SetupView: View {
             .padding(.top, 8)
 
             VStack(spacing: 12) {
-                Step(number: 1, done: live.inputMonitoring && live.hidOpen, title: "Allow Input Monitoring",
-                     detail: "Lets Proteus Mac read the Proteus's stick and buttons, so it can tell them apart from your keyboard and trackpad. It only listens to the Proteus, and never records or sends anything.") {
+                Step(number: 1, done: (live.inputMonitoring && live.hidOpen) || live.controllerModeOnly,
+                     title: live.controllerModeOnly && !(live.inputMonitoring && live.hidOpen)
+                        ? "Input Monitoring: not needed in controller (Xbox) mode" : "Allow Input Monitoring",
+                     detail: "Lets Proteus Mac read the Proteus's stick and buttons, so it can tell them apart from your keyboard and trackpad. It only listens to the Proteus, and never records or sends anything. With the dongle in controller (Xbox) mode, Proteus Mac reads it directly and this isn't needed.") {
                     if live.inputMonitoring && !live.hidOpen {
                         Text("Allowed. macOS needs the app to restart to finish.").font(.callout)
                         Button("Restart Proteus Mac") { AppDelegate.relaunch() }.buttonStyle(.glassProminent)
@@ -1237,11 +1294,15 @@ struct SetupView: View {
                 }
 
                 Step(number: 3, done: live.connected && live.heardInput, title: "Connect the Proteus",
-                     detail: "The Proteus needs to be in HID mode, with the stick set to mouse. You set that in Byowave's configurator, over the charger cable. Then press the stick in to switch layers.") {
+                     detail: "Plug in the Proteus's wireless dongle. In controller (Xbox) mode it works as it is, with nothing to set up. In HID mode, set the stick to mouse in Byowave's configurator, over the charger cable. Then press the stick in to switch layers.") {
                     VStack(alignment: .leading, spacing: 6) {
-                        StatusLine(ok: live.connected, text: live.connected ? "Wireless dongle plugged in"
-                                   : live.usbProducts.contains(0x0005)
-                                   ? "The wireless dongle is plugged in, but it's in controller (Xbox) mode, which macOS can't read. Connect the Proteus by its USB cable, open Byowave's configurator below, and set Output Mode to HID."
+                        StatusLine(ok: live.connected, text: live.connected
+                                   ? (live.gipOpen && !live.hidConnected
+                                      ? "Wireless dongle plugged in, in controller (Xbox) mode. Works directly."
+                                      : "Wireless dongle plugged in")
+                                   : live.usbProducts.contains(proteusGIPProduct)
+                                   ? (live.gipError.map { "The wireless dongle is in controller (Xbox) mode, but Proteus Mac can't open it: \($0). Trying again…" }
+                                      ?? "The wireless dongle is in controller (Xbox) mode. Connecting…")
                                    : live.usbProducts.contains(proteusCableProduct)
                                    ? "Connected by USB cable. That charges it and lets Byowave's configurator reach it, but the stick and buttons only reach your Mac through the wireless dongle: plug that in too."
                                    : "Plug the wireless dongle into this Mac")

@@ -67,7 +67,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         RunLoop.main.add(daily, forMode: .common)
 
         if UserDefaults.standard.string(forKey: "startPane") != nil { showSettings() }
-        if !live.inputMonitoring || !live.accessibility || UserDefaults.standard.bool(forKey: "showSetup") { showSetup() }
+        // A controller-mode dongle needs no Input Monitoring. Its session may not be open
+        // yet at launch, so go by what's plugged in.
+        let usb = live.usbProducts
+        let controllerModeOnly = usb.contains(proteusGIPProduct) && !usb.contains(proteusHIDProduct)
+        if (!live.inputMonitoring && !controllerModeOnly) || !live.accessibility
+            || UserDefaults.standard.bool(forKey: "showSetup") { showSetup() }
     }
 
     func applicationWillTerminate(_ note: Notification) {
@@ -101,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.removeAllItems()
         let status = !live.ready ? "Needs setup"
             : !live.connected ? "Proteus not connected"
-            : "Proteus connected"
+            : "Proteus connected" + (live.modeName.map { " · \($0)" } ?? "")
         menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
         menu.addItem(.separator())
         for (i, layer) in Prefs.shared.layers.enumerated() {

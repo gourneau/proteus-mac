@@ -1,6 +1,6 @@
 # Byowave Proteus on macOS
 
-Tools for using a Byowave Proteus controller (modular, snap-together blocks) as a one-handed mouse and keyboard on a Mac in HID mode. For the architecture behind both approaches, see [HOW-IT-WORKS.md](HOW-IT-WORKS.md). For the story behind the project, see [POST.md](POST.md).
+Tools for using a Byowave Proteus controller (modular, snap-together blocks) as a one-handed mouse and keyboard on a Mac, with its dongle in HID mode or (Proteus Mac only) controller/Xbox mode. For the architecture behind both approaches, see [HOW-IT-WORKS.md](HOW-IT-WORKS.md). For the story behind the project, see [POST.md](POST.md).
 
 I use the [Proteus Builder](https://link.amazon/B0fV9rfmP) (affiliate link).
 
@@ -12,12 +12,12 @@ This project started as a [Karabiner-Elements rule](#where-it-started-karabiner-
 
 <img src="docs/proteus-scroll-icon.png" width="96" alt="Proteus Mac icon" align="right">
 
-1. **Put the Proteus in HID mode.** Connect the controller to your Mac with its **charger cable**, open the [Proteus web app](https://proteusapp.byowave.com/proteus), switch to **HID** mode, and set the stick to **mouse**. Then unplug the cable and plug in the USB dongle.
+1. **Plug in the dongle.** In **controller (Xbox) mode** there's nothing to set up: Proteus Mac reads the dongle directly (see [Controller (Xbox) mode](#controller-xbox-mode)). For **HID mode**, connect the controller with its **charger cable**, open the [Proteus web app](https://proteusapp.byowave.com/proteus), switch to **HID**, set the stick to **mouse**, then unplug the cable and plug in the USB dongle.
 2. **Install the app.** Download **ProteusMac.zip** from [GitHub Releases](https://github.com/gourneau/proteus-mac/releases/latest), unzip it, and move **Proteus Mac** to Applications.
 3. **Complete setup.** Open **Proteus Mac** and follow the Setup window:
    - Grant **Input Monitoring** and **Accessibility**. If Proteus Mac isn't already listed in either Privacy list, add it with **+** or click **Show in Finder** and drag it in.
    - Connect the Proteus: plug in the dongle, then turn the controller on with the small power button (the triangle) on its power cube. Its lights turn blue once it's connected to the dongle.
-4. **Start scrolling.** Out of the box, pressing the stick in sends **E**, which is the default mode button. Press it to switch between **Pointer** and **Scroll** layers, then push the stick. To pick any other Proteus button, open **Settings** and click **Detect**.
+4. **Start scrolling.** Out of the box, pressing the stick in sends **E**, which is the default mode button (in controller mode, the stick click itself, **L3**). Press it to switch between **Pointer** and **Scroll** layers, then push the stick. To pick any other Proteus button, open **Settings** and click **Detect**.
 
 ```mermaid
 flowchart LR
@@ -49,6 +49,10 @@ flowchart LR
 ![Proteus Mac Layers settings](docs/settings-layers.png)
 
 ![Proteus Mac Button remaps settings](docs/settings-buttons.png)
+
+### Controller (Xbox) mode
+
+With the dongle in controller (Xbox) mode (`366c:0005`), Proteus Mac talks to it directly over USB with Apple's `IOUSBHost` framework: no driver, no system extension, and nothing to change in Byowave's configurator. It sends only the standard Xbox start-up packets (power on, LED, authentication done, acknowledgements). The stick moves the pointer in pointer layers (speed and dead zone under Settings → Scrolling) and scrolls, changes volume or switches apps and Spaces in the other layers. The left stick click (L3) switches layers, and the buttons start out as A = left click, B = right click, D-pad = arrow keys and Menu = Return, all editable in Settings → Buttons. While Proteus Mac runs it has the dongle to itself; when it quits, the dongle goes back the way it was. HID mode keeps working as before, and both can be plugged in at once. See [HOW-IT-WORKS.md](HOW-IT-WORKS.md#controller-xbox-mode).
 
 ### Build from source
 
@@ -104,16 +108,18 @@ Restore `~/.config/karabiner/karabiner.json.original-before-proteus` (your confi
 ## Notes
 
 - **Configure through the charger cable (`366c:0002`).** When the dongle is in HID mode (`366c:0006`), Chrome shows "No compatible devices found" because WebHID hides keyboard and mouse devices. The charger cable doesn't carry game input; normal use goes through the dongle, which follows the controller's mode (replug the dongle after switching modes).
-- **GIP (Xbox) mode (`366c:0005`) has no macOS driver.** Apple's `XboxGamepad.dext` only matches Microsoft controllers. Workarounds if you need GIP mode:
+- **GIP (Xbox) mode (`366c:0005`) has no macOS driver.** Apple's `XboxGamepad.dext` only matches Microsoft controllers. Proteus Mac reads it directly (above). Other ways to use GIP mode outside Proteus Mac:
   - Build SDL3 3.4.12 or later with `libusb` — it lists `0x366c /* ByoWave */` and reads the controller directly (Homebrew's `sdl3` isn't built this way; see [patodois/gip-pad](https://github.com/patodois/gip-pad)).
   - Read it directly in your own app with `IOUSBHost`.
   - Use a DriverKit driver such as [leetrout/macgip](https://github.com/leetrout/macgip) (requires an Apple Developer account and adding `366c:0005`).
   - Put [HID Remapper](https://www.remapper.org/) hardware in front of it.
-- **Research ideas for later:** controller (Xbox/GIP) mode support ([issue #1](https://github.com/gourneau/proteus-mac/issues/1)) and controlling other Macs from one Proteus ([issue #2](https://github.com/gourneau/proteus-mac/issues/2)).
+- **Research ideas for later:** controlling other Macs from one Proteus ([issue #2](https://github.com/gourneau/proteus-mac/issues/2)).
 
 ## Credits
 
 Thanks to [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix) by Noah Nuebling: the pointer freeze (warping with a short event-suppression pause) and the smooth-scrolling ideas (display-synced events, trackpad gesture phases, momentum) come from studying it. Proteus Mac's code is written from scratch; no Mac Mouse Fix code is included.
+
+Controller (Xbox) mode follows the GIP protocol as implemented in Linux's [`xpad.c`](https://github.com/torvalds/linux/blob/master/drivers/input/joystick/xpad.c) and [SDL](https://github.com/libsdl-org/SDL)'s `SDL_hidapi_xboxone.c`, with [patodois/gip-pad](https://github.com/patodois/gip-pad) and [medusalix/xone](https://github.com/medusalix/xone) as further references. Proteus Mac's implementation is its own; none of their code is included.
 
 ## License
 

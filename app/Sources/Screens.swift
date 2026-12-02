@@ -48,6 +48,20 @@ enum Screens {
                 y: min(max(origin.y, vf.minY + margin), vf.maxY - size.height - margin))
     }
 
+    /// Keep a pointer position (global display coordinates, top left origin) on a
+    /// display. Off every display, it slides along the edge of the one it came from.
+    static func clampToDisplays(_ p: CGPoint, from: CGPoint) -> CGPoint {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return p }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return p }
+        let rects = ids.prefix(Int(count)).map { CGDisplayBounds($0) }
+        if rects.contains(where: { $0.contains(p) }) { return p }
+        guard let r = rects.first(where: { $0.contains(from) })
+                ?? rects.min(by: { distance(from, $0) < distance(from, $1) }) else { return p }
+        return CGPoint(x: min(max(p.x, r.minX), r.maxX - 1), y: min(max(p.y, r.minY), r.maxY - 1))
+    }
+
     private static func distance(_ p: NSPoint, _ r: NSRect) -> CGFloat {
         let dx = max(r.minX - p.x, 0, p.x - r.maxX), dy = max(r.minY - p.y, 0, p.y - r.maxY)
         return (dx * dx + dy * dy).squareRoot()

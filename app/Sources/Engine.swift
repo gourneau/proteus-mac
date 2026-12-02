@@ -14,6 +14,10 @@
 // 0...1 "tilt" (learning the largest value we see), and a 120 Hz timer turns tilt
 // into a smooth scroll speed: dead zone, then a response curve, then a boost that
 // builds up while the stick is held at full tilt.
+//
+// The dongle can also be in controller (Xbox) mode. Then there are no HID reports
+// and nothing for the system to deliver: GIPController.swift reads it directly, its
+// sticks are absolute, and in pointer layers we move the pointer ourselves.
 
 import AppKit
 import IOKit
@@ -33,12 +37,18 @@ final class Engine {
 
     private var manager: IOHIDManager?
     private var tap: CFMachPort?
-    private var devices = 0 {
-        didSet {
-            live.set(\.connected, devices > 0)
-            if devices > oldValue { DispatchQueue.main.async { self.updateFreeze() } }   // reconnected mid-layer
-            if devices == 0 { live.set(\.heardInput, false) }
-        }
+    private var devices = 0 {   // the Proteus's HID devices (dongle in HID mode)
+        didSet { connectionChanged(grew: devices > oldValue) }
+    }
+    private var gipDongles = 0 {   // dongles in controller (Xbox) mode with a working session
+        didSet { connectionChanged(grew: gipDongles > oldValue) }
+    }
+
+    private func connectionChanged(grew: Bool) {
+        live.set(\.connected, devices + gipDongles > 0)
+        live.set(\.hidConnected, devices > 0)
+        if grew { DispatchQueue.main.async { self.updateFreeze() } }   // reconnected mid-layer
+        if devices + gipDongles == 0 { live.set(\.heardInput, false) }
     }
 
     /// Called on the main thread whenever the layer changes.
@@ -129,6 +139,17 @@ final class Engine {
     private var seized: [IOHIDDevice] = []
     private var warping = false
 
+    // Controller (Xbox) mode: each dongle's last state, and the stick that's pushed furthest
+    // (-1...1, y down, like the HID stick after normalising).
+    private let gip = GIPController()
+    private var gipStarted = false
+    private var gipStates: [UInt64: GIPState] = [:]
+    private var gipStatus: [UInt64: GIPStatus] = [:]
+    private var gipX = 0.0, gipY = 0.0, gipTilt = 0.0
+    private var gipPushed = -100.0            // last time the stick was past the dead zone
+    private var pointerRem = CGPoint.zero     // sub-pixel pointer motion carried to the next frame
+    private let gipPointerCurve = 2.0         // fine control near the center, fast at the edge
+
     // App switcher and Spaces layers: a firm flick is one step; holding repeats.
     private var stepKey: (horizontal: Bool, dir: Int)?
     private var stepArmed = true, nextRepeat = 0.0
@@ -162,6 +183,7 @@ final class Engine {
             $0.bundleIdentifier?.hasPrefix("org.pqrs.Karabiner") == true
         })
         live.set(\.accessibility, axOK)
+        if !gipStarted { gipStarted = true; startGIP() }   // needs no permission
         if manager == nil, inputOK { openHID() }
         if tap == nil, axOK { installTap() }
         if let tap, axOK, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
@@ -246,6 +268,107 @@ final class Engine {
         }
     }
 
+    // MARK: Controller (Xbox) mode
+
+    private func startGIP() {
+        gip.onState = { [weak self] id, state in self?.gipInput(id, state) }
+        gip.onStatus = { [weak self] id, status in self?.gipStatusChanged(id, status) }
+        gip.log = { NSLog("Proteus controller mode: %@", $0) }   // shows in Console.app
+        gip.start()
+    }
+
+    private func gipStatusChanged(_ id: UInt64, _ status: GIPStatus?) {
+        gipStatus[id] = status
+        if status == nil || status?.open == false, gipStates[id] != nil {
+            // Let go of anything only it was holding (another dongle may hold the same button).
+            let before = gipButtons
+            gipStates[id] = nil
+            gipChanged(buttonsBefore: before, now: CACurrentMediaTime())
+        }
+        let open = gipStatus.values.filter(\.open)
+        gipDongles = open.count
+        live.set(\.gipOpen, !open.isEmpty)
+        live.set(\.gipLinked, open.contains { $0.linked == true })
+        live.set(\.gipError, open.isEmpty ? gipStatus.values.compactMap(\.error).first : nil)
+        if !open.isEmpty { prefs.addControllerDefaults() }
+    }
+
+    /// Every dongle's buttons together: a button is down while any controller holds it.
+    private var gipButtons: UInt32 { gipStates.values.reduce(0) { $0 | $1.buttons } }
+
+    private func gipInput(_ id: UInt64, _ state: GIPState) {
+        let old = gipStates[id]
+        let buttonsBefore = gipButtons
+        gipStates[id] = state
+        let now = CACurrentMediaTime()
+        // The first report after power-on is just the resting state; after that, any
+        // change means someone is using the controller.
+        if let old, old != state {
+            lastActivity = now
+            if badgeWaitsForProteus { badgeWaitsForProteus = false; pointerMovedAt = 0 }
+            if !live.heardInput { live.set(\.heardInput, true) }
+        }
+        gipChanged(buttonsBefore: buttonsBefore, now: now)
+    }
+
+    /// After a dongle's state changed or went away: press and release what changed across
+    /// all dongles together (so one controller letting go doesn't release another's
+    /// held button), and recompute the stick.
+    private func gipChanged(buttonsBefore: UInt32, now: Double) {
+        let before = GIPState(buttons: buttonsBefore), after = GIPState(buttons: gipButtons)
+        for b in GIPButton.allCases where before.pressed(b) != after.pressed(b) {
+            button(Trigger(gip: b), down: after.pressed(b), now: now)
+        }
+        // Either stick does what the layer says; the one pushed furthest wins.
+        var best = (x: 0.0, y: 0.0, tilt: 0.0)
+        for s in gipStates.values {
+            for (x, y) in [(s.leftX, s.leftY), (s.rightX, s.rightY)] {
+                let nx = Double(x) / 32767, ny = -Double(y) / 32767   // GIP: up is positive
+                let tilt = (nx * nx + ny * ny).squareRoot()
+                if tilt > best.tilt { best = (nx, ny, tilt) }
+            }
+        }
+        if best.tilt > 1 { best = (best.x / best.tilt, best.y / best.tilt, 1) }
+        (gipX, gipY, gipTilt) = best
+        if gipTilt > prefs.gipDeadZone {
+            gipPushed = now
+            updateTicker()   // pointer layers only tick while the stick is pushed
+        }
+    }
+
+    /// Pointer layers in controller mode: nothing moves the pointer but us. Dead zone,
+    /// response curve, speed; posted as ordinary mouse motion (or a drag while a
+    /// remapped click is held), kept on the displays.
+    private func movePointer(_ nx: Double, _ ny: Double, dt: Double) {
+        let tilt = (nx * nx + ny * ny).squareRoot()
+        let dz = min(prefs.gipDeadZone, 0.9)
+        guard tilt > dz else { pointerRem = .zero; return }
+        let t = (min(tilt, 1) - dz) / (1 - dz)
+        let speed = pow(t, gipPointerCurve) * prefs.gipPointerSpeed
+        pointerRem.x += nx / tilt * speed * dt
+        pointerRem.y += ny / tilt * speed * dt
+        let dx = pointerRem.x.rounded(.towardZero), dy = pointerRem.y.rounded(.towardZero)
+        guard dx != 0 || dy != 0, let here = CGEvent(source: nil)?.location else { return }
+        pointerRem.x -= dx; pointerRem.y -= dy
+        let to = Screens.clampToDisplays(CGPoint(x: here.x + dx, y: here.y + dy), from: here)
+        let held = heldOutputButtons.last
+        let type: CGEventType = switch held {
+        case nil: .mouseMoved
+        case 0: .leftMouseDragged
+        case 1: .rightMouseDragged
+        default: .otherMouseDragged
+        }
+        guard let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: to,
+                              mouseButton: CGMouseButton(rawValue: UInt32(held ?? 0)) ?? .left) else { return }
+        if let held { e.setIntegerValueField(.mouseEventButtonNumber, value: held) }
+        e.setIntegerValueField(.mouseEventDeltaX, value: Int64(to.x - here.x))   // for apps that read deltas
+        e.setIntegerValueField(.mouseEventDeltaY, value: Int64(to.y - here.y))
+        e.setIntegerValueField(.eventSourceUserData, value: proteusEventMarker)
+        e.post(tap: .cghidEventTap)
+    }
+
+    // MARK: Buttons
+
     private func button(_ trigger: Trigger, down: Bool, now: Double) {
         var p = presses[trigger] ?? Press()
         guard p.held != down else { return }
@@ -258,7 +381,7 @@ final class Engine {
             learn(trigger)
             return
         }
-        if trigger == prefs.trigger {
+        if prefs.isModeButton(trigger) {
             if prefs.behavior == .hold {   // next layer only while held
                 if down { returnLayer = layerIndex; nextLayer() } else { setLayer(returnLayer ?? 0); returnLayer = nil }
             } else if down {
@@ -357,7 +480,7 @@ final class Engine {
 
     private func updateTicker() {
         if action != .scroll { motion.stop() }
-        if action != .pointer || previewing {
+        if action != .pointer || previewing || gipTilt > prefs.gipDeadZone {
             guard !clock.running else { return }
             lastTick = CACurrentMediaTime()
             clock.start()
@@ -384,19 +507,30 @@ final class Engine {
             }
         }
         // ⌘Tab: once the stick has rested a moment, let go of ⌘ to pick the app.
-        if commandHeld, now - lastStep > 0.45, now - lastMove > 0.15 { releaseCommand() }
+        if commandHeld, now - lastStep > 0.45, now - max(lastMove, gipPushed) > 0.15 { releaseCommand() }
 
         // The stick is "released" once reports stop arriving.
         let stale = max(0.035, reportInterval * 2.5)
         let full = max(1, prefs.stickMax)
         var nx = (now - lastX < stale ? rawX : 0) / full
         var ny = (now - lastY < stale ? rawY : 0) / full
+        // Controller mode: an absolute stick, already -1...1. HID motion wins while it's arriving.
+        let useGIP = gipDongles > 0 && nx == 0 && ny == 0
+        if useGIP { nx = gipX; ny = gipY }
+        // A stick held still sends nothing new, but it's still pushed.
+        if useGIP, gipTilt > prefs.gipDeadZone { gipPushed = now }
         let tilt = (nx * nx + ny * ny).squareRoot()
         if tilt > 1 { nx /= tilt; ny /= tilt }
+        if action == .pointer {
+            if useGIP { movePointer(nx, ny, dt: dt) }
+            // Nothing left to do in a pointer layer once the stick is centered.
+            if !previewing, gipTilt <= prefs.gipDeadZone { updateTicker(); return }
+        }
 
         var speed = 0.0, boost = 1.0
         var targetX = 0.0, targetY = 0.0   // scroll speed the stick asks for, px/s
-        let dz = min(prefs.deadZone, 0.9)
+        // An absolute stick rests a little off center, so it gets at least its own dead zone.
+        let dz = min(useGIP ? max(prefs.deadZone, prefs.gipDeadZone) : prefs.deadZone, 0.9)
         if tilt > dz {
             let t = (min(tilt, 1) - dz) / (1 - dz)
             if prefs.boost, tilt >= prefs.boostThreshold { holdTime += dt } else { holdTime = max(0, holdTime - dt * 4) }
@@ -528,11 +662,14 @@ final class Engine {
             if warping { WarpSuppression.release(); warping = false }
             live.set(\.pointerFrozen, false)
         }
-        if action != .pointer, prefs.hidePointer, devices > 0 { PointerVisibility.hide() } else { PointerVisibility.show() }
+        // (Controller mode never moves the pointer by itself, so there's nothing to lock;
+        // hiding it still applies.)
+        if action != .pointer, prefs.hidePointer, devices + gipDongles > 0 { PointerVisibility.hide() } else { PointerVisibility.show() }
     }
 
     /// Let go of everything (on quit).
     func releaseAll() {
+        gip.stop()   // and leave the dongle unconfigured, as we found it
         releaseCommand()
         releasePointer()
         if warping { WarpSuppression.release(); warping = false }

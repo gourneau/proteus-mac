@@ -4,13 +4,24 @@
 // The mode button: whatever key or mouse button the Proteus sends for it, as a
 // HID usage. "Detect" in Settings fills this in from a real press, so it works
 // with any Proteus mapping (the stick click included).
+//
+// In controller (Xbox) mode the buttons aren't HID usages at all; they get their own
+// made-up page, 0xFF47 (after the GIP interface subclass), numbered by GIPButton.
 
 import CoreGraphics
 import Foundation
 
 struct Trigger: Codable, Hashable {
-    var page: UInt32    // 0x07 keyboard, 0x09 button (mouse)
+    var page: UInt32    // 0x07 keyboard, 0x09 button (mouse), 0xFF47 controller (Xbox) mode
     var usage: UInt32
+
+    init(page: UInt32, usage: UInt32) { self.page = page; self.usage = usage }
+    init(gip button: GIPButton) { page = Trigger.gipPage; usage = button.rawValue }
+
+    static let gipPage: UInt32 = 0xFF47
+    var isGIP: Bool { page == Trigger.gipPage }
+    /// The mode button in controller mode, out of the box: pressing the left stick in.
+    static let gipStickClick = Trigger(gip: .l3)
 
     static let backspace = Trigger(page: 0x07, usage: 0x2A)
     /// What the Proteus sends when you press the stick in, out of the box.
@@ -28,6 +39,7 @@ struct Trigger: Codable, Hashable {
 
     var name: String {
         if self == .stickClick { return "E (stick click)" }
+        if isGIP { return GIPButton(rawValue: usage)?.name ?? "Controller button \(usage)" }
         if isMouseButton {
             switch usage {
             case 1: return "Left click"
@@ -149,6 +161,19 @@ struct Remap: Codable, Identifiable, Equatable {
     var from: Trigger?
     var to = Output()
     var layer: UUID?    // nil = every layer; a layer's own remap wins over an every-layer one
+
+    /// A Mac starting point for controller (Xbox) mode, where nothing is mapped by
+    /// Byowave's configurator: A clicks, B right-clicks, the D-pad is the arrow keys and
+    /// Menu is Return. (The left stick click switches layers; see Prefs.gipTrigger.)
+    static let controllerDefaults: [Remap] = [
+        Remap(from: Trigger(gip: .a), to: Output(kind: .mouse, button: 1)),
+        Remap(from: Trigger(gip: .b), to: Output(kind: .mouse, button: 2)),
+        Remap(from: Trigger(gip: .dpadUp), to: Output(kind: .key, key: 0x52)),
+        Remap(from: Trigger(gip: .dpadDown), to: Output(kind: .key, key: 0x51)),
+        Remap(from: Trigger(gip: .dpadLeft), to: Output(kind: .key, key: 0x50)),
+        Remap(from: Trigger(gip: .dpadRight), to: Output(kind: .key, key: 0x4F)),
+        Remap(from: Trigger(gip: .menu), to: Output(kind: .key, key: 0x28)),
+    ]
 }
 
 /// What the stick does in a layer.

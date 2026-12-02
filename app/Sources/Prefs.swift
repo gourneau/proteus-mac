@@ -44,6 +44,7 @@ enum HUDPlace: String, CaseIterable {
 final class Prefs: ObservableObject {
     static let shared = Prefs()
     static let modeButtonID = UUID()   // identifies the mode button's Detect control
+    static let gipModeButtonID = UUID()   // ...and the controller-mode one's
     private let d = UserDefaults.standard
 
     static let factory: [String: Any] = [
@@ -81,6 +82,11 @@ final class Prefs: ObservableObject {
         "checkUpdates": true,    // look for a newer release on GitHub once a day
         "sound": false,          // off by default
         "soundVolume": 0.5,
+        // Controller (Xbox) mode
+        "gipTriggerPage": Int(Trigger.gipPage),   // its mode button: the left stick click (L3)
+        "gipTriggerUsage": Int(GIPButton.l3.rawValue),
+        "gipPointerSpeed": 1600.0,   // pixels per second at full tilt in pointer layers
+        "gipDeadZone": 0.12,         // fraction of full tilt; an absolute stick rests a little off center
     ]
 
     @Published var trigger: Trigger {
@@ -90,6 +96,29 @@ final class Prefs: ObservableObject {
             d.set(true, forKey: "triggerChosen")
         }
     }
+    /// The mode button in controller (Xbox) mode. Separate from `trigger`, so the HID
+    /// setting stays as it is and both work when both kinds of dongle are plugged in.
+    @Published var gipTrigger: Trigger {
+        didSet {
+            guard !loading else { return }
+            d.set(Int(gipTrigger.page), forKey: "gipTriggerPage"); d.set(Int(gipTrigger.usage), forKey: "gipTriggerUsage")
+        }
+    }
+    @Published var gipPointerSpeed: Double { didSet { guard !loading else { return }; d.set(gipPointerSpeed, forKey: "gipPointerSpeed") } }
+    @Published var gipDeadZone: Double { didSet { guard !loading else { return }; d.set(gipDeadZone, forKey: "gipDeadZone") } }
+
+    func isModeButton(_ t: Trigger) -> Bool { t == trigger || t == gipTrigger }
+
+    /// The first time a dongle works in controller mode, give its buttons the Mac
+    /// defaults (Remap.controllerDefaults), unless controller buttons are already
+    /// remapped. Only once, so removing them sticks. HID remaps are left alone.
+    func addControllerDefaults() {
+        guard !d.bool(forKey: "gipDefaultsAdded") else { return }
+        d.set(true, forKey: "gipDefaultsAdded")
+        guard !remaps.contains(where: { $0.from?.isGIP == true }) else { return }
+        remaps += Remap.controllerDefaults.map { var r = $0; r.id = UUID(); return r }
+    }
+
     /// Button remaps. Kept by "Restore defaults".
     @Published var remaps: [Remap] {
         didSet { guard !loading else { return }; if let data = try? JSONEncoder().encode(remaps) { d.set(data, forKey: "remaps") } }
@@ -137,7 +166,7 @@ final class Prefs: ObservableObject {
 
     private init() {
         d.register(defaults: Self.factory)
-        trigger = .backspace; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
+        trigger = .backspace; gipTrigger = .gipStickClick; gipPointerSpeed = 0; gipDeadZone = 0; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
         soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
@@ -165,6 +194,9 @@ final class Prefs: ObservableObject {
             d.removeObject(forKey: "triggerPage"); d.removeObject(forKey: "triggerUsage")
             trigger = .stickClick
         }
+        gipTrigger = Trigger(page: UInt32(d.integer(forKey: "gipTriggerPage")), usage: UInt32(d.integer(forKey: "gipTriggerUsage")))
+        gipPointerSpeed = d.double(forKey: "gipPointerSpeed")
+        gipDeadZone = d.double(forKey: "gipDeadZone")
         remaps = d.data(forKey: "remaps").flatMap { try? JSONDecoder().decode([Remap].self, from: $0) } ?? []
         if d.bool(forKey: "demo"), remaps.isEmpty {   // sample remaps for documentation screenshots
             remaps = [Remap(from: Trigger(page: 7, usage: 0x1B), to: Output(kind: .mouse, button: 1)),
@@ -221,7 +253,8 @@ final class Prefs: ObservableObject {
     /// the switch button and the learned stick range.
     func resetToFactory() {
         let all = Array(Self.factory.keys) + ["layers", "remaps", "triggerChosen", "toggleKey", "stickAction",
-                                              "soundScroll", "soundPointer", "trackpadStyle", "aurora", "reverse"]
+                                              "soundScroll", "soundPointer", "trackpadStyle", "aurora", "reverse",
+                                              "gipDefaultsAdded"]
         for key in all { d.removeObject(forKey: key) }
         load()
     }
@@ -276,7 +309,11 @@ final class Live: ObservableObject {
     @Published var layerIndex = 0
     @Published var action = StickAction.pointer   // what the stick does in the current layer
     @Published var layerName = "Pointer"
-    @Published var connected = false
+    @Published var connected = false          // a dongle we can read, in either mode
+    @Published var hidConnected = false       // ...in HID mode
+    @Published var gipOpen = false            // ...in controller (Xbox) mode, opened and started
+    @Published var gipLinked = false          // that dongle says a controller is connected to it
+    @Published var gipError: String?          // why a controller-mode dongle couldn't be opened
     @Published var inputMonitoring = false
     @Published var accessibility = false
     @Published var hidOpen = false
@@ -292,7 +329,18 @@ final class Live: ObservableObject {
     @Published var speed = 0.0           // pixels per second
     @Published var boost = 1.0
 
-    var ready: Bool { hidOpen && tapOn }
+    /// Only controller-mode dongles here, working: those are read over USB directly, so
+    /// Input Monitoring isn't needed (Accessibility still is, to post the clicks and motion).
+    /// How the Proteus is talking to this Mac right now, for the mode badge.
+    var modeName: String? {
+        let gip = gipOpen, hid = hidConnected
+        if gip && hid { return "Gamepad + HID mode" }
+        if gip { return "Gamepad mode" }
+        if hid { return "HID mode" }
+        return nil
+    }
+    var controllerModeOnly: Bool { gipOpen && !hidConnected && !usbProducts.contains(proteusHIDProduct) }
+    var ready: Bool { tapOn && (hidOpen || controllerModeOnly) }
 
     /// Assign only when different, so SwiftUI and the menu bar don't redraw for nothing.
     func set<T: Equatable>(_ path: ReferenceWritableKeyPath<Live, T>, _ value: T) {
