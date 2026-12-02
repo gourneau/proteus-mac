@@ -1,6 +1,6 @@
 # Byowave Proteus on macOS
 
-Tools for using a Byowave Proteus controller (modular, snap-together blocks) as a one-handed mouse and keyboard on a Mac, with its dongle in HID mode or (Proteus Mac only) controller/Xbox mode. For the architecture behind both approaches, see [HOW-IT-WORKS.md](HOW-IT-WORKS.md). For the story behind the project, see [POST.md](POST.md).
+Tools for using a Byowave Proteus controller (modular, snap-together blocks) as a one-handed mouse and keyboard on a Mac, with its dongle in HID mode or (Proteus Mac only) controller/Xbox mode. For the architecture behind both approaches, see [HOW-IT-WORKS.md](HOW-IT-WORKS.md). For the story behind the project, see [POST.md](POST.md). Building your own tools for the Proteus? [PROTOCOL.md](PROTOCOL.md) documents its USB devices, gamepad mode and the configurator's protocol.
 
 I use the [Proteus Builder](https://link.amazon/B0fV9rfmP) (affiliate link).
 
