@@ -103,7 +103,7 @@ I've been building software since I was a kid, for more than 20 years. I built P
 
 What excites me most is what it does to the economics of making things. Building something used to make sense only if enough people wanted it. Now the cost of creation has dropped so far that an audience of one is big enough. You can build exactly the tool you need, tune it to your habits, and keep adjusting until it fits you perfectly. Computers get to be personal again.
 
-That goes far beyond a menu bar app. Things that used to be economically unthinkable are turning real. Merck and Moderna's melanoma vaccine is made for one patient's tumor at a time, and in a phase 3 trial it [cut the risk of recurrence or death by 42%](https://www.reuters.com/legal/litigation/merckmoderna-cancer-vaccine-cuts-risk-death-or-recurrence-melanoma-by-over-40-2026-10-22/). And Paul Conyngham, a tech entrepreneur with no biology background, [used ChatGPT and AlphaFold to design an mRNA vaccine protocol](https://x.com/paul_conyngham/article/2036940410363535823) for his rescue dog Rosie's cancer, which [caught Demis Hassabis's eye](https://x.com/demishassabis/status/2033010713413754987).
+That goes far beyond a menu bar app. Things that used to be economically unthinkable are turning real. Paul Conyngham, a tech entrepreneur with no biology background, [used ChatGPT and AlphaFold to design an mRNA vaccine protocol](https://x.com/paul_conyngham/article/2036940410363535823) for his rescue dog Rosie's cancer, which [caught Demis Hassabis's eye](https://x.com/demishassabis/status/2033010713413754987).
 
 The Proteus is the physical version of that idea: a controller with no fixed shape, built around one hand at a time. Proteus Mac is the software version, and I'm happy to add it, open source, as my small celebration of the era we're in.
 
@@ -117,4 +117,4 @@ More reading: [Byowave](https://byowave.com/) · [3D-printable parts](https://by
 
 ---
 
-*Disclosure: the Amazon links are affiliate links. As an Amazon Associate I earn from qualifying purchases, at no extra cost to you.*
+*As an Amazon Associate I earn from qualifying purchases.*
