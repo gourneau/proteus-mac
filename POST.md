@@ -2,17 +2,17 @@
 
 The first thing you do with a [Byowave Proteus](https://link.amazon/B0fV9rfmP) is take it apart.
 
-In the box, it's a few rounded cubes and a handful of buttons. The cubes lock together at different angles, and the buttons press onto whichever face you choose. There's no fixed shape, so there's no single right way to hold it. You snap together something that fits your hand, live with it for a day, then pull it apart and build a better one.
+The Proteus is a game controller made by Byowave, a small startup in Galway, Ireland, and it doesn't come in one shape. It comes as a set of blocks. At the center is the power cube, which holds the battery and the wireless radio. Everything else attaches to it: a thumbstick block, connector cubes that add more faces, and button pads (ABXY, a d-pad, menu buttons) that snap onto whichever face you choose. The blocks lock together at different angles, so there's no single right way to hold it. You build something that fits your hand, live with it for a day, then pull it apart and build a better one.
 
 It feels like Lego for your hands. Byowave named it after [Proteus](https://en.wikipedia.org/wiki/Proteus), the shape-shifting Greek sea god, and the name fits.
 
 ![Proteus Builder cubes, one with the thumbstick and one with the ABXY buttons](docs/builder-hands.jpg)
 
-It's sold as a gaming controller, and by all accounts it's a good one. I've never played a single game with mine. On my desk, it's a one-handed mouse and keyboard for my Mac. I set the whole thing up on that same Mac in Chrome, with no Windows PC, no drivers, and no installer. And today, with the free Mac app I built for it, a new Proteus works straight out of the box.
+It's sold as a gaming controller, and by all accounts it's a good one. I've never played a single game with mine. On my desk, it's a one-handed mouse and keyboard for my Mac. I set the whole thing up on that same Mac in Chrome, with no Windows PC, no drivers, and no installer. And today, with [Proteus Mac](https://github.com/gourneau/proteus-mac), the free and open-source app I built for it, a new Proteus works on a Mac straight out of the box.
 
 ## Built to be taken apart
 
-Mine is the [Proteus Builder](https://link.amazon/B0fV9rfmP), the compact one-handed kit. You get a power cube with the battery and radio, a thumbstick cube, and snap-on ABXY, d-pad, and menu buttons. You can rearrange the blocks while the controller is switched on, shifting the stick until it lands under your thumb and placing each button right where your fingers fall.
+Mine is the [Proteus Builder](https://link.amazon/B0fV9rfmP), the compact one-handed kit. You get the power cube, a thumbstick cube, and snap-on ABXY, d-pad, and menu buttons. You can rearrange the blocks while the controller is switched on, shifting the stick until it lands under your thumb and placing each button right where your fingers fall.
 
 ![The Builder's cubes with the d-pad and ABXY buttons, next to its 3D-printed hand rest](docs/builder-blocks.jpg)
 
@@ -68,8 +68,6 @@ To get thumbstick scrolling, custom layers, and full button remapping on macOS, 
 
 Proteus Mac works with the Proteus straight out of the box. The controller ships in Xbox-style gamepad mode, and the app reads that mode directly: plug in the dongle, open the app, done. No Byowave account, no configurator, and no settings to change. HID mode (keyboard and mouse, with mappings stored on the controller) works too, and the app shows which mode it's in. Byowave's web configurator stays completely optional.
 
-I built Proteus Mac with an AI coding agent ([Claude Code](https://claude.com/claude-code)), and that's the quiet second half of this story. AI agents have made customizing software easy. Not effortless, because you still have to test and steer, but easy enough that a custom utility is a weekend project instead of a career. The Proteus gives you hardware made to be rearranged, and coding agents give you software that's just as easy to shape around your habits.
-
 ![Proteus Mac](docs/settings-overview.png)
 
 - **Layers.** One button cycles through layers (or holds the next one), and each layer decides what the stick does: move the pointer, scroll, adjust volume, switch apps and windows, or move between Spaces. Layers can also sit outside the cycle on their own hold or press button, and each one can carry its own button mappings.
@@ -96,6 +94,18 @@ The **Controller** page shows your battery: a rough level wirelessly in gamepad 
 - **macOS has no driver for gamepad mode.** On its own, macOS ignores the Proteus in Xbox-style gamepad mode; Proteus Mac talks to the dongle directly instead.
 - **Want to use it for games on a Mac?** There are a few routes, though I haven't tested them and they'll likely need small tweaks (the kind an AI agent handles well): [SDL3](https://github.com/libsdl-org/SDL) built with libusb already knows the Proteus ([gip-pad](https://github.com/patodois/gip-pad) shows how), [macgip](https://github.com/leetrout/macgip) is a macOS driver for Xbox-protocol controllers that would need the Proteus's device ID added, and [HID Remapper](https://www.remapper.org/) handles the translation in hardware. The repo also has an [Xbox/GIP mode thread](https://github.com/gourneau/proteus-mac/issues/1) and notes on [controlling other Macs from one Proteus](https://github.com/gourneau/proteus-mac/issues/2).
 - **Watch Karabiner around your other keyboards.** If you go the Karabiner route and remap keys in macOS System Settings, configure Karabiner to ignore your regular keyboards. The [rule in my repo](https://github.com/gourneau/proteus-mac/blob/main/karabiner/devices.json) already does.
+
+## Computers are personal again
+
+There's a bigger reason I'm so taken with this little controller.
+
+I've been building software since I was a kid, for more than 20 years. I built Proteus Mac with an AI coding agent, [Claude Code](https://claude.com/claude-code), and the speed at which I can now turn an idea into something real is staggering, and honestly beautiful. It isn't effortless, because you still have to test and steer. Yes, it has changed my profession, and it won't change back. For me personally, it's a huge win.
+
+What excites me most is what it does to the economics of making things. Building something used to make sense only if enough people wanted it. Now the cost of creation has dropped so far that an audience of one is big enough. You can build exactly the tool you need, tune it to your habits, and keep adjusting until it fits you perfectly. Computers get to be personal again.
+
+That goes far beyond a menu bar app. Things that used to be economically unthinkable are turning real. Merck and Moderna's melanoma vaccine is made for one patient's tumor at a time, and in a phase 3 trial it [cut the risk of recurrence or death by 42%](https://www.reuters.com/legal/litigation/merckmoderna-cancer-vaccine-cuts-risk-death-or-recurrence-melanoma-by-over-40-2026-10-22/). And Paul Conyngham, a tech entrepreneur with no biology background, [used ChatGPT and AlphaFold to design an mRNA vaccine protocol](https://x.com/paul_conyngham/article/2036940410363535823) for his rescue dog Rosie's cancer, which [caught Demis Hassabis's eye](https://x.com/demishassabis/status/2033010713413754987).
+
+The Proteus is the physical version of that idea: a controller with no fixed shape, built around one hand at a time. Proteus Mac is the software version, and I'm happy to add it, open source, as my small celebration of the era we're in.
 
 ## Why it stays on my desk
 
