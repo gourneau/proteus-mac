@@ -14,6 +14,8 @@ It's sold as a gaming controller, and by all accounts it's a good one. I've neve
 
 Mine is the [Proteus Builder](https://link.amazon/B0fV9rfmP), the compact one-handed kit. You get the power cube, a thumbstick cube, and snap-on ABXY, d-pad, and menu buttons. You can rearrange the blocks while the controller is switched on, shifting the stick until it lands under your thumb and placing each button right where your fingers fall.
 
+Byowave sells a few kits. The full [Proteus Controller Kit](https://www.amazon.com/dp/B09F9CHH5J) comes with more blocks for bigger builds, but the Builder covers everything I need. Price matters too. The Builder launched on Amazon at [$150](https://byowave.com/blogs/community/byowave-brings-limited-edition-proteus-controllers-to-amazon-with-lithos-and-neonpixel-collections-1), which is a lot to spend on a curiosity. When I wrote this, it was $33.73, and at that price it's an easy decision. Prices move around, so check the current one.
+
 ![The Builder's cubes with the d-pad and ABXY buttons, next to its 3D-printed hand rest](docs/builder-blocks.jpg)
 
 <!-- Add a photo of your own Proteus here:
