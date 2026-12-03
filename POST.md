@@ -1,14 +1,22 @@
 # Turning a modular game controller into a one-handed mouse
 
-The first thing you do with a [Byowave Proteus](https://link.amazon/B0fV9rfmP) is take it apart.
+The [Byowave Proteus](https://link.amazon/B0fV9rfmP) is a game controller built with accessibility at its core: a set of blocks you snap together into whatever shape fits your hand, then customize the hell out of. I've never played a game with mine. It's my mouse. With one hand and my voice, I use it to write, code, dictate, and drive my AI coding agents on my Mac.
 
-The Proteus is a game controller made by Byowave, a small startup in Galway, Ireland, and it doesn't come in one shape. It comes as a set of blocks. At the center is the power cube, which holds the battery and the wireless radio. Everything else attaches to it: a thumbstick block, connector cubes that add more faces, and button pads (ABXY, a d-pad, menu buttons) that snap onto whichever face you choose. The blocks lock together at different angles, so there's no single right way to hold it. You build something that fits your hand, live with it for a day, then pull it apart and build a better one.
-
-It feels like Lego for your hands. Byowave named it after [Proteus](https://en.wikipedia.org/wiki/Proteus), the shape-shifting Greek sea god, and the name fits.
+To make it work exactly the way I wanted, I built [Proteus Mac](https://github.com/gourneau/proteus-mac), a free, open-source app, with Claude Code. Here's [the source code](https://github.com/gourneau/proteus-mac), here's what it looks like, and if you're curious, the rest of this post has all the details. Welcome to personal computing now: hardware you can reshape, and software built for an audience of one.
 
 ![Proteus Builder cubes, one with the thumbstick and one with the ABXY buttons](docs/builder-hands.jpg)
 
-It's sold as a gaming controller, and by all accounts it's a good one. I've never played a single game with mine. On my desk, it's a one-handed mouse and keyboard for my Mac. I set the whole thing up on that same Mac in Chrome, with no Windows PC, no drivers, and no installer. And today, with [Proteus Mac](https://github.com/gourneau/proteus-mac), the free and open-source app I built for it, a new Proteus works on a Mac straight out of the box.
+![Proteus Mac](docs/settings-overview.png)
+
+## The details
+
+The first thing you do with a Proteus is take it apart.
+
+The Proteus is made by Byowave, a small startup in Galway, Ireland, and it doesn't come in one shape. It comes as a set of blocks. At the center is the power cube, which holds the battery and the wireless radio. Everything else attaches to it: a thumbstick block, connector cubes that add more faces, and button pads (ABXY, a d-pad, menu buttons) that snap onto whichever face you choose. The blocks lock together at different angles, so there's no single right way to hold it. You build something that fits your hand, live with it for a day, then pull it apart and build a better one.
+
+It feels like Lego for your hands. Byowave named it after [Proteus](https://en.wikipedia.org/wiki/Proteus), the shape-shifting Greek sea god, and the name fits.
+
+It's sold as a gaming controller, and by all accounts it's a good one. I set mine up on my Mac in Chrome, with no Windows PC, no drivers, and no installer. And today, with Proteus Mac, a new Proteus works on a Mac straight out of the box.
 
 ## Why a thumbstick
 
@@ -79,8 +87,6 @@ Here's a normal minute at my Mac. I point at a text box, click, press the dictat
 To get thumbstick scrolling, custom layers, and full button remapping on macOS, I built **[Proteus Mac](https://github.com/gourneau/proteus-mac/releases/latest)**, a free, open-source Mac menu bar app (signed and notarized for macOS 26+). I built it with Anthropic's [Claude Code](https://claude.com/claude-code), and I'm proud of how it turned out. There are no drivers to install, just one or two standard macOS permissions that the app walks you through.
 
 Proteus Mac works with the Proteus straight out of the box. The controller ships in Xbox-style gamepad mode, and the app reads that mode directly: plug in the dongle, open the app, done. No Byowave account, no configurator, and no settings to change. HID mode (keyboard and mouse, with mappings stored on the controller) works too, and the app shows which mode it's in. Byowave's web configurator stays completely optional.
-
-![Proteus Mac](docs/settings-overview.png)
 
 - **Layers.** One button cycles through layers (or holds the next one), and each layer decides what the stick does: move the pointer, scroll, adjust volume, switch apps and windows, or move between Spaces. Layers can also sit outside the cycle on their own hold or press button, and each one can carry its own button mappings.
 - **Scrolling that matches your thumb.** Nudge the stick and the page creeps. Push it to the edge and it flies, picking up speed the longer you hold it. It runs in step with your display's refresh rate, with Smooth wheel, Trackpad, or Classic wheel styles, optional glide, and a small Liquid Glass scroll badge. Pointer lock hands right back to your regular mouse or trackpad, and several of these scrolling ideas are borrowed (and credited) from [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix).
