@@ -6,6 +6,8 @@ I use the [Proteus Builder](https://link.amazon/B0fV9rfmP) (affiliate link).
 
 The main thing here is **[Proteus Mac](#quick-start-proteus-mac)** (formerly Proteus Scroll), a free, open-source macOS menu bar app (macOS 26 Tahoe or later, Apple silicon and Intel, signed and notarized). No driver or system extension required.
 
+I built Proteus Mac with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding agent.
+
 This project started as a [Karabiner-Elements rule](#where-it-started-karabiner-elements), which is still here if you already use Karabiner and would rather not run custom software. Use one or the other, not both: Karabiner takes over the Proteus, so the app can't see it.
 
 ## Quick start: Proteus Mac

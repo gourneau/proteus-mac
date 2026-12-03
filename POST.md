@@ -1,4 +1,4 @@
-# I bought a game controller. It became my favorite mouse.
+# Turning a modular game controller into a one-handed mouse
 
 The first thing you do with a [Byowave Proteus](https://link.amazon/B0fV9rfmP) is take it apart.
 
@@ -9,6 +9,16 @@ It feels like Lego for your hands. Byowave named it after [Proteus](https://en.w
 ![Proteus Builder cubes, one with the thumbstick and one with the ABXY buttons](docs/builder-hands.jpg)
 
 It's sold as a gaming controller, and by all accounts it's a good one. I've never played a single game with mine. On my desk, it's a one-handed mouse and keyboard for my Mac. I set the whole thing up on that same Mac in Chrome, with no Windows PC, no drivers, and no installer. And today, with [Proteus Mac](https://github.com/gourneau/proteus-mac), the free and open-source app I built for it, a new Proteus works on a Mac straight out of the box.
+
+## Why a thumbstick
+
+I've used a mouse for as long as I could hold one, and I have a callus on my right hand from a lifetime of pivoting on the same spot. I own more ergonomic keyboards and mice than I'd like to admit, custom mechanical keyboards included. Typing is probably the thing I'm best at compared with most people: well over 120 words per minute.
+
+My main insight is about scrolling. Rolling a wheel is the same small motion repeated thousands of times a day, for reading, watching, and getting around. Holding a thumbstick gets the same result with far less movement: push, hold, and let go when you're there.
+
+The other change is my voice. More and more, I dictate instead of typing, including when I program. Speech-to-text is genuinely great now, and some of the best models are open-weights and run right on your own computer. The best keyboard is no keyboard. That's a little hyperbolic, but not by much, because I just don't need to type that much anymore. What's left for my hands is pointing at where the words should go, clicking, scrolling through what comes back, and nudging a coding agent in the right direction.
+
+That's a job for one hand and a thumbstick. I first tried it with an [8BitDo Lite SE](https://www.8bitdo.com/lite-se/), a small Bluetooth controller designed for gamers with limited mobility, paired with [Recontrol](https://recontrol.danneu.com/), a free Mac app that turns any gamepad into a mouse and keyboard. It's a great, inexpensive combo, and if you have a controller in a drawer, it's the easiest way to try this. The Proteus took the idea further, because I could shape the controller itself around my hand.
 
 ## Built to be taken apart
 
@@ -41,7 +51,7 @@ By default, the Proteus ships in Xbox-style gamepad mode. Because it's [official
 
 Linux gets rare first-class treatment too. The Proteus has official support inside the Linux kernel, listed by name in the [Xbox controller driver](https://github.com/torvalds/linux/blob/master/drivers/input/joystick/xpad.c#L418), so gamepad mode works natively on Linux 6.16 and later.
 
-What first unlocked the Proteus for me is **HID mode** ([Byowave's guides](https://byowave.com/pages/proteus-controller-guides) cover it). Switch it on and the controller presents itself to your computer as a plain keyboard and mouse, with your mappings stored on the controller itself. You can plug the dongle into any machine and get your one-handed mouse and keyboard with zero software installed.
+What first unlocked the Proteus for me is **HID mode** ([Byowave's guides](https://byowave.com/pages/proteus-controller-guides) cover it). Switch it on and the controller presents itself to your computer as a plain keyboard and mouse, with your mappings stored on the controller itself. You can plug the dongle into any machine and get your one-handed mouse and keyboard with zero software installed. That works the same on Windows, Linux, and Mac, so the mouse part of this story isn't Mac-only. Proteus Mac, below, is my extra layer on top for the Mac.
 
 Byowave keeps sharpening the firmware, too. A recent update made input response [up to 7× faster](https://byowave.com/blogs/community/proteus-controller-firmware-update-up-to-7x-faster-input-response), averaging around 10 ms. On a pointer, you feel that right away: the cursor stops trailing your thumb and sticks to it.
 
@@ -64,9 +74,9 @@ Byowave keeps sharpening the firmware, too. A recent update made input response 
 
 Here's a normal minute at my Mac. I point at a text box, click, press the dictation button, say what I want to say, and tap Down to send it. Then I click the stick to switch into scroll mode and read the reply. An entire back-and-forth with one hand and my voice, without ever reaching for the keyboard.
 
-## Remixing the software on a Mac
+## Remixing the software: my Mac app
 
-To get thumbstick scrolling, custom layers, and full button remapping on macOS, I built **[Proteus Mac](https://github.com/gourneau/proteus-mac/releases/latest)**, a free, open-source Mac menu bar app (signed and notarized for macOS 26+). There are no drivers to install, just one or two standard macOS permissions that the app walks you through.
+To get thumbstick scrolling, custom layers, and full button remapping on macOS, I built **[Proteus Mac](https://github.com/gourneau/proteus-mac/releases/latest)**, a free, open-source Mac menu bar app (signed and notarized for macOS 26+). I built it with Anthropic's [Claude Code](https://claude.com/claude-code), and I'm proud of how it turned out. There are no drivers to install, just one or two standard macOS permissions that the app walks you through.
 
 Proteus Mac works with the Proteus straight out of the box. The controller ships in Xbox-style gamepad mode, and the app reads that mode directly: plug in the dongle, open the app, done. No Byowave account, no configurator, and no settings to change. HID mode (keyboard and mouse, with mappings stored on the controller) works too, and the app shows which mode it's in. Byowave's web configurator stays completely optional.
 
@@ -101,7 +111,7 @@ The **Controller** page shows your battery: a rough level wirelessly in gamepad 
 
 There's a bigger reason I'm so taken with this little controller.
 
-I've been building software since I was a kid, for more than 20 years. I built Proteus Mac with an AI coding agent, [Claude Code](https://claude.com/claude-code), and the speed at which I can now turn an idea into something real is staggering, and honestly beautiful. It isn't effortless, because you still have to test and steer. Yes, it has changed my profession, and it won't change back. For me personally, it's a huge win.
+I've been building software since I was a kid, for more than 20 years. Working with Claude Code, the speed at which I can now turn an idea into something real is staggering, and honestly beautiful. It isn't effortless, because you still have to test and steer. Yes, it has changed my profession, and it won't change back. For me personally, it's a huge win.
 
 What excites me most is what it does to the economics of making things. Building something used to make sense only if enough people wanted it. Now the cost of creation has dropped so far that an audience of one is big enough. You can build exactly the tool you need, tune it to your habits, and keep adjusting until it fits you perfectly. Computers get to be personal again.
 
@@ -112,6 +122,8 @@ The Proteus is the physical version of that idea: a controller with no fixed sha
 ## Why it stays on my desk
 
 Every other mouse and keyboard I own was finished the day I opened the box. The Proteus never quite is, in hardware or in software, and that's the best thing about it.
+
+Byowave is a small company, so I bought a spare, just in case. Even in the worst case, mine keeps working: the mappings live on the controller, HID mode needs no software, and Proteus Mac and the USB protocol docs are open source. But I'd much rather they thrive, and the best way to help with that is to try one.
 
 **[Get the Proteus Builder on Amazon](https://link.amazon/B0fV9rfmP)**
 
