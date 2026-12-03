@@ -27,7 +27,7 @@ That philosophy goes back to [the beginning](https://byowave.com/). Co-founder E
 
 ## Software crafted with the same care
 
-Small hardware companies usually pour their energy into the object and ship whatever bare-minimum software they have to. Byowave is an exception. Both the hardware and the software feel crafted with love, with a polish you rarely see from a small team.
+Small hardware companies usually pour their energy into the object and ship whatever bare-minimum software they have to. Byowave is an exception. You can tell they cared a lot about both the hardware and the software, which have a polish you rarely see from a small team.
 
 The [configurator](https://proteusapp.byowave.com/proteus) lives in the browser. Open it in [Chrome](https://www.google.com/chrome/), plug the controller in with its charging cable, and your exact physical layout appears as a lit, animated 3D model that updates as you rebuild it. From there you can remap every button and stick, tell a sideways-mounted stick which way is up, add a second layer of inputs, record macros, pick an LED color, switch modes, and update the firmware. It runs the same on Mac, Windows, and Linux, and it's a pleasure to use.
 
