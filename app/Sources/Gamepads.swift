@@ -3,37 +3,57 @@
 //
 // Other gamepads, as an extra: Xbox, PlayStation, Switch Pro and the other controllers
 // macOS supports itself, read through Apple's GameController framework (USB or
-// Bluetooth). Each one's input becomes a GIPState, the same thing the Proteus's
-// controller (Xbox) mode produces, so layers, remaps and the mode button work the
-// same way, with the same defaults (left stick click switches layers, A and B click).
+// Bluetooth). When they're turned on (Settings → Controller, or the prompt the first
+// time one connects), each one's input becomes a GIPState, the same thing the Proteus's
+// controller (Xbox) mode produces, so layers, remaps and the mode button work the same
+// way, with the same defaults (left stick click switches layers, A and B click).
 //
 // The Proteus doesn't come through here. macOS has no driver for it in controller
 // mode, so GIPController.swift reads it directly, and in HID mode it's a keyboard and
 // mouse. Nothing in this file changes how the Proteus works.
-//
-// On by default. There's no setting in the app; to turn it off:
-//   defaults write com.gourneau.ProteusMac otherGamepads -bool false
 
 import Foundation
 import GameController
 
+/// A gamepad macOS knows about, for the windows.
+struct GamepadInfo: Equatable, Identifiable {
+    let id: UInt64
+    var name: String
+    var battery: Int?   // 0 low ... 3 full, as GIP reports it
+    var charging = false
+}
+
 final class Gamepads {
-    /// New input from a gamepad (by an id of our own). Only sent when something changed.
+    /// New input from a gamepad in use (by an id of our own). Only sent when something changed.
     var onState: ((UInt64, GIPState) -> Void)?
-    /// A gamepad connected or its battery changed; nil when it went away.
-    var onStatus: ((UInt64, GIPStatus?) -> Void)?
+    /// Stop using this gamepad's input: it went away, or gamepads were turned off.
+    var onRelease: ((UInt64) -> Void)?
+    /// What's connected, whether or not it's in use.
+    var onList: (([GamepadInfo]) -> Void)?
     var log: ((String) -> Void)?
 
-    static var enabled: Bool { UserDefaults.standard.object(forKey: "otherGamepads") as? Bool ?? true }
+    /// Whether to use their input. Connections are watched either way, to show them.
+    var inUse = false {
+        didSet {
+            guard inUse != oldValue else { return }
+            if inUse {
+                for (id, c) in controllers { if let pad = c.extendedGamepad { input(id, c, pad) } }
+            } else {
+                for id in states.keys { onRelease?(id) }
+                states.removeAll()
+            }
+        }
+    }
 
     private var ids: [ObjectIdentifier: UInt64] = [:]
+    private var controllers: [UInt64: GCController] = [:]
     private var states: [UInt64: GIPState] = [:]
-    private var statuses: [UInt64: GIPStatus] = [:]
+    private var infos: [UInt64: GamepadInfo] = [:]
     private var nextID: UInt64 = 1 << 62   // well apart from the dongles' registry entry ids
     private var observers: [NSObjectProtocol] = []
 
     func start() {
-        guard Self.enabled, observers.isEmpty else { return }
+        guard observers.isEmpty else { return }
         GCController.shouldMonitorBackgroundEvents = true   // a menu bar app is never frontmost
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] n in
@@ -60,37 +80,39 @@ final class Gamepads {
         let id = nextID
         nextID += 1
         ids[key] = id
+        controllers[id] = c
         log?("\(name) connected (\(c.productCategory))")
         pad.valueChangedHandler = { [weak self, weak c] pad, _ in
             guard let self, let c else { return }
             self.input(id, c, pad)
         }
-        input(id, c, pad)   // its resting state, and its status
+        input(id, c, pad)   // shows it, and its resting state if in use
     }
 
     private func disconnected(_ c: GCController) {
         guard let id = ids.removeValue(forKey: ObjectIdentifier(c)) else { return }
         c.extendedGamepad?.valueChangedHandler = nil
-        states[id] = nil
-        statuses[id] = nil
+        controllers[id] = nil
+        infos[id] = nil
         log?("\(c.vendorName ?? "Gamepad") disconnected")
-        onStatus?(id, nil)
+        if states.removeValue(forKey: id) != nil { onRelease?(id) }
+        sendList()
     }
 
     private func input(_ id: UInt64, _ c: GCController, _ pad: GCExtendedGamepad) {
-        let status = Self.status(c)
-        if statuses[id] != status { statuses[id] = status; onStatus?(id, status) }
+        var info = GamepadInfo(id: id, name: c.vendorName ?? "Gamepad")
+        if let b = c.battery, b.batteryState != .unknown {
+            info.battery = min(3, Int(b.batteryLevel * 4))
+            info.charging = b.batteryState == .charging
+        }
+        if infos[id] != info { infos[id] = info; sendList() }
+        guard inUse else { return }
         let state = Self.state(pad, previous: states[id] ?? GIPState())
         if states[id] != state { states[id] = state; onState?(id, state) }
     }
 
-    private static func status(_ c: GCController) -> GIPStatus {
-        var s = GIPStatus(open: true, linked: true)
-        if let b = c.battery, b.batteryState != .unknown {
-            s.batteryType = 2
-            s.batteryLevel = min(3, Int(b.batteryLevel * 4))   // 0 low ... 3 full, as GIP reports it
-        }
-        return s
+    private func sendList() {
+        onList?(infos.values.sorted { $0.id < $1.id })
     }
 
     /// The gamepad in the Xbox layout. On a PlayStation controller Cross is A, Circle B,

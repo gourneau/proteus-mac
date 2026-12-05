@@ -25,6 +25,11 @@ enum Indicator: String, CaseIterable, Identifiable {
 }
 
 /// Units for Stats distances.
+/// Other gamepads (Xbox, PlayStation, Switch Pro...): ask the first time one connects, or not.
+enum GamepadUse: String {
+    case ask, on, off
+}
+
 enum StatsUnits: String, CaseIterable, Identifiable {
     case automatic, metric, us
     var id: String { rawValue }
@@ -87,6 +92,7 @@ final class Prefs: ObservableObject {
         "gipTriggerUsage": Int(GIPButton.l3.rawValue),
         "gipPointerSpeed": 1600.0,   // pixels per second at full tilt in pointer layers
         "gipDeadZone": 0.12,         // fraction of full tilt; an absolute stick rests a little off center
+        "gamepadUse": GamepadUse.ask.rawValue,   // other gamepads: ask when the first one connects
     ]
 
     @Published var trigger: Trigger {
@@ -106,6 +112,7 @@ final class Prefs: ObservableObject {
     }
     @Published var gipPointerSpeed: Double { didSet { guard !loading else { return }; d.set(gipPointerSpeed, forKey: "gipPointerSpeed") } }
     @Published var gipDeadZone: Double { didSet { guard !loading else { return }; d.set(gipDeadZone, forKey: "gipDeadZone") } }
+    @Published var gamepadUse: GamepadUse { didSet { guard !loading else { return }; d.set(gamepadUse.rawValue, forKey: "gamepadUse") } }
 
     func isModeButton(_ t: Trigger) -> Bool { t == trigger || t == gipTrigger }
 
@@ -166,7 +173,7 @@ final class Prefs: ObservableObject {
 
     private init() {
         d.register(defaults: Self.factory)
-        trigger = .backspace; gipTrigger = .gipStickClick; gipPointerSpeed = 0; gipDeadZone = 0; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
+        trigger = .backspace; gipTrigger = .gipStickClick; gipPointerSpeed = 0; gipDeadZone = 0; gamepadUse = .ask; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
         soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
@@ -197,6 +204,7 @@ final class Prefs: ObservableObject {
         gipTrigger = Trigger(page: UInt32(d.integer(forKey: "gipTriggerPage")), usage: UInt32(d.integer(forKey: "gipTriggerUsage")))
         gipPointerSpeed = d.double(forKey: "gipPointerSpeed")
         gipDeadZone = d.double(forKey: "gipDeadZone")
+        gamepadUse = GamepadUse(rawValue: d.string(forKey: "gamepadUse") ?? "") ?? .ask
         remaps = d.data(forKey: "remaps").flatMap { try? JSONDecoder().decode([Remap].self, from: $0) } ?? []
         if d.bool(forKey: "demo"), remaps.isEmpty {   // sample remaps for documentation screenshots
             remaps = [Remap(from: Trigger(page: 7, usage: 0x1B), to: Output(kind: .mouse, button: 1)),
@@ -324,6 +332,7 @@ final class Live: ObservableObject {
     @Published var usbProducts: Set<Int> = []  // Byowave USB devices plugged in (6 = dongle HID, 5 = dongle Xbox, 2 = charger)
     @Published var pointerFrozen = false    // the Proteus's pointer is frozen at the source       // the controller (not just the dongle) has sent something
     @Published var karabinerRunning = false
+    @Published var gamepads: [GamepadInfo] = []   // other gamepads macOS knows about, in use or not
     @Published var tapOn = false
     @Published var pane = UserDefaults.standard.string(forKey: "startPane") ?? "overview"   // Settings page shown
     @Published var learning: UUID?       // which Detect button is waiting for a press

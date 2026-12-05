@@ -189,6 +189,7 @@ final class Engine {
             ProteusCable.shared.onChange = { [weak self] info in self?.live.set(\.cable, info) }
             ProteusCable.shared.start()
         }
+        syncGamepads()
         if manager == nil, inputOK { openHID() }
         if tap == nil, axOK { installTap() }
         if let tap, axOK, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
@@ -280,11 +281,50 @@ final class Engine {
         gip.onStatus = { [weak self] id, status in self?.gipStatusChanged(id, status) }
         gip.log = { NSLog("Proteus controller mode: %@", $0) }   // shows in Console.app
         gip.start()
-        // Other gamepads feed the same pipeline, under ids of their own.
-        pads.onState = { [weak self] id, state in self?.gipInput(id, state) }
-        pads.onStatus = { [weak self] id, status in self?.gipStatusChanged(id, status) }
+        // Other gamepads: always shown, used only when allowed. Their input feeds the same
+        // pipeline under ids of their own; they don't count as a Proteus dongle.
+        pads.onState = { [weak self] id, state in self?.gipInput(id, state, proteus: false) }
+        pads.onRelease = { [weak self] id in self?.padReleased(id) }
+        pads.onList = { [weak self] list in self?.padsChanged(list) }
         pads.log = { NSLog("Gamepad: %@", $0) }
         pads.start()
+        syncGamepads()
+    }
+
+    private var askedAboutGamepads = false
+    /// Other gamepads whose input is being used.
+    private var padsInUse: Int { pads.inUse ? live.gamepads.count : 0 }
+
+    /// Follow the setting (on, off, or ask). Called every refresh and when it changes.
+    func syncGamepads() {
+        let use = prefs.gamepadUse == .on
+        guard pads.inUse != use else { return }
+        pads.inUse = use
+        if use, !live.gamepads.isEmpty { prefs.addControllerDefaults() }
+        updateFreeze()
+    }
+
+    private func padsChanged(_ list: [GamepadInfo]) {
+        let grew = list.count > live.gamepads.count
+        live.set(\.gamepads, list)
+        if pads.inUse, grew { prefs.addControllerDefaults() }
+        updateFreeze()
+        // The first time one shows up, ask whether to use it (once per launch at most).
+        guard grew, prefs.gamepadUse == .ask, !askedAboutGamepads, let pad = list.last else { return }
+        askedAboutGamepads = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.prefs.gamepadUse == .ask, self.live.gamepads.contains(where: { $0.id == pad.id }) else { return }
+            self.prefs.gamepadUse = GamepadPrompt.ask(name: pad.name) ? .on : .off
+            self.syncGamepads()
+        }
+    }
+
+    /// A gamepad went away or was turned off: let go of anything only it was holding.
+    private func padReleased(_ id: UInt64) {
+        guard gipStates[id] != nil else { return }
+        let before = gipButtons
+        gipStates[id] = nil
+        gipChanged(buttonsBefore: before, now: CACurrentMediaTime())
     }
 
     private func gipStatusChanged(_ id: UInt64, _ status: GIPStatus?) {
@@ -307,7 +347,9 @@ final class Engine {
     /// Every dongle's buttons together: a button is down while any controller holds it.
     private var gipButtons: UInt32 { gipStates.values.reduce(0) { $0 | $1.buttons } }
 
-    private func gipInput(_ id: UInt64, _ state: GIPState) {
+    /// `proteus` is false for other gamepads: they drive the same pipeline, but don't
+    /// count as the Proteus being on and responding.
+    private func gipInput(_ id: UInt64, _ state: GIPState, proteus: Bool = true) {
         let old = gipStates[id]
         let buttonsBefore = gipButtons
         gipStates[id] = state
@@ -315,9 +357,11 @@ final class Engine {
         // The first report after power-on is just the resting state; after that, any
         // change means someone is using the controller.
         if let old, old != state {
-            lastActivity = now
             if badgeWaitsForProteus { badgeWaitsForProteus = false; pointerMovedAt = 0 }
-            if !live.heardInput { live.set(\.heardInput, true) }
+            if proteus {
+                lastActivity = now
+                if !live.heardInput { live.set(\.heardInput, true) }
+            }
         }
         gipChanged(buttonsBefore: buttonsBefore, now: now)
     }
@@ -526,7 +570,7 @@ final class Engine {
         var nx = (now - lastX < stale ? rawX : 0) / full
         var ny = (now - lastY < stale ? rawY : 0) / full
         // Controller mode: an absolute stick, already -1...1. HID motion wins while it's arriving.
-        let useGIP = gipDongles > 0 && nx == 0 && ny == 0
+        let useGIP = gipDongles + padsInUse > 0 && nx == 0 && ny == 0
         if useGIP { nx = gipX; ny = gipY }
         // A stick held still sends nothing new, but it's still pushed.
         if useGIP, gipTilt > prefs.gipDeadZone { gipPushed = now }
@@ -675,7 +719,7 @@ final class Engine {
         }
         // (Controller mode never moves the pointer by itself, so there's nothing to lock;
         // hiding it still applies.)
-        if action != .pointer, prefs.hidePointer, devices + gipDongles > 0 { PointerVisibility.hide() } else { PointerVisibility.show() }
+        if action != .pointer, prefs.hidePointer, devices + gipDongles + padsInUse > 0 { PointerVisibility.hide() } else { PointerVisibility.show() }
     }
 
     /// Let go of everything (on quit).

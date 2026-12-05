@@ -56,7 +56,7 @@ With the dongle in controller (Xbox) mode (`366c:0005`), Proteus Mac talks to it
 
 ### Other gamepads
 
-The Proteus is what Proteus Mac is built for, and nothing about it changes. As an extra, other gamepads that macOS supports itself (Xbox Wireless, Series X|S and Elite controllers, PlayStation DualShock 4 and DualSense, Switch Pro and others, over USB or Bluetooth) work the same way as the Proteus in controller mode: same layers, same remaps, left stick click to switch layers, A and B to click. On a PlayStation controller, Cross is A and Circle is B. They come in through Apple's GameController framework, so they also keep working in games. If that gets in the way while you play, turn them off with `defaults write com.gourneau.ProteusMac otherGamepads -bool false` and relaunch the app. There's no setting in the app for it.
+The Proteus is what Proteus Mac is built for, and nothing about it changes. As an optional extra, other gamepads that macOS supports itself (Xbox, PlayStation DualShock 4 and DualSense, Switch Pro and others, over USB or Bluetooth) can work the same way as the Proteus in controller mode: same layers and remaps, the left stick click switches layers, A clicks and B right-clicks (on a PlayStation controller, Cross is A and Circle is B). The first time one connects, Proteus Mac asks whether to use it. The Overview lists what's connected, and **Settings → Controller → Use other gamepads** turns it on or off. Games still get the controller's input too, so turn it off if it gets in the way while you play.
 
 ### Build from source
 

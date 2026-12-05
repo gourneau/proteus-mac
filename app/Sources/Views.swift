@@ -221,6 +221,7 @@ struct ConnectionCard: View {
             if (dongleHID || live.gipOpen) && !(live.heardInput && live.controllerActive) {
                 LightsGuide()
             }
+            GamepadRows()
             if !live.ready {
                 HStack {
                     Row(state: .warn, text: "Permissions needed")
@@ -235,6 +236,31 @@ struct ConnectionCard: View {
     }
 
     enum State { case ok, warn, off, info }
+
+    /// Other gamepads (Xbox, PlayStation...) macOS knows about, and whether they're used.
+    struct GamepadRows: View {
+        @ObservedObject var live = Live.shared
+        @ObservedObject var prefs = Prefs.shared
+        var body: some View {
+            ForEach(live.gamepads) { pad in
+                HStack {
+                    if prefs.gamepadUse == .on {
+                        Row(state: .ok, text: "\(pad.name) connected, in use as a mouse and scroller")
+                    } else {
+                        Row(state: .info, text: "\(pad.name) connected, not in use")
+                        Button("Use It") {
+                            prefs.gamepadUse = .on
+                            Engine.shared.syncGamepads()
+                        }
+                        .buttonStyle(.glass).controlSize(.small)
+                    }
+                    if let (words, icon) = gamepadBattery(pad) {
+                        Label(words, systemImage: icon).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
 
     /// What the power cube's lights mean (per SpecialEffect's GameAccess guide).
     struct LightsGuide: View {
@@ -273,6 +299,19 @@ struct ConnectionCard: View {
                 Image(systemName: symbol).foregroundStyle(color)
             }
         }
+    }
+}
+
+/// The first time another gamepad connects: ask whether Proteus Mac should use it.
+enum GamepadPrompt {
+    static func ask(name: String) -> Bool {
+        NSApp.activate()
+        let a = NSAlert()
+        a.messageText = "Use “\(name)” with Proteus Mac?"
+        a.informativeText = "Proteus Mac can turn this controller into a mouse and scroller too, the same way as the Proteus: the left stick click switches layers, A clicks and B right-clicks, and your layers and remaps apply. Games still get its input as well.\n\nYou can change this any time in Settings → Controller."
+        a.addButton(withTitle: "Use It")
+        a.addButton(withTitle: "Not Now")
+        return a.runModal() == .alertFirstButtonReturn
     }
 }
 
@@ -1420,6 +1459,13 @@ struct Step<Actions: View>: View {
 // MARK: Controller
 
 /// Battery as words and an icon: a percentage over the cable, or the dongle's 0-3 level.
+func gamepadBattery(_ pad: GamepadInfo) -> (String, String)? {
+    guard let level = pad.battery else { return nil }
+    if pad.charging { return ("Charging", "battery.100percent.bolt") }
+    let i = max(0, min(3, level))
+    return (["Low", "OK", "Good", "Full"][i], ["battery.25percent", "battery.50percent", "battery.75percent", "battery.100percent"][i])
+}
+
 func batteryText(_ live: Live) -> (String, String)? {
     if let pct = live.cable?.battery {
         return ("\(pct)%, charging", "battery.100percent.bolt")
@@ -1434,6 +1480,7 @@ func batteryText(_ live: Live) -> (String, String)? {
 
 struct ControllerPane: View {
     @ObservedObject var live = Live.shared
+    @ObservedObject var prefs = Prefs.shared
     @State private var light = Color(red: 22 / 255, green: 89 / 255, blue: 106 / 255)
     @State private var lightLoaded = false
 
@@ -1462,6 +1509,26 @@ struct ControllerPane: View {
                 Text("Connection")
             } footer: {
                 Text("Gamepad mode is how the Proteus ships, and works with no setup. In HID mode it acts as a keyboard and mouse, using the mappings saved on it. In gamepad mode the dongle reports the battery as a rough level; with the USB cable plugged in you see the percentage.")
+            }
+
+            Section {
+                Toggle("Use other gamepads", isOn: Binding(
+                    get: { prefs.gamepadUse == .on },
+                    set: { prefs.gamepadUse = $0 ? .on : .off; Engine.shared.syncGamepads() }))
+                if live.gamepads.isEmpty {
+                    Text("No other gamepads connected").foregroundStyle(.secondary)
+                } else {
+                    ForEach(live.gamepads) { pad in
+                        LabeledContent(pad.name) {
+                            if let (words, icon) = gamepadBattery(pad) { Label(words, systemImage: icon) }
+                            else { Text("Connected").foregroundStyle(.secondary) }
+                        }
+                    }
+                }
+            } header: {
+                Text("Other gamepads")
+            } footer: {
+                Text("Xbox, PlayStation, Switch Pro and other controllers macOS supports, over USB or Bluetooth, can work like the Proteus in gamepad mode: same layers and remaps, the left stick click switches layers, A clicks and B right-clicks. On a PlayStation controller, Cross is A and Circle is B. Games still get their input too, so turn this off if it gets in the way while you play. The Proteus works either way.")
             }
 
             Section {
