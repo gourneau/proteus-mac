@@ -59,7 +59,7 @@ struct SettingsView: View {
             List(Pane.allCases, selection: pane) { p in
                 Label(p.title, systemImage: p.symbol).tag(p)
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
+            .navigationSplitViewColumnWidth(200)   // fixed: the divider doesn't drag
             .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {

@@ -191,8 +191,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func showSettings(pane: String? = nil) {
         if let pane { live.pane = pane }
         if settingsWindow == nil {
+            // A fixed size: resizing only ever made the pages jump about.
             let w = window("Proteus Mac Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
-                           resizable: true)
+                           resizable: false)
             // Tall enough for the whole Overview without scrolling, but never taller than the screen.
             let visible = Screens.underPointer()?.visibleFrame.height ?? 900
             w.setContentSize(NSSize(width: 900, height: min(940, visible - 40)))   // the whole Overview
