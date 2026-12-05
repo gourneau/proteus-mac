@@ -127,7 +127,7 @@ The Proteus is the physical version of that idea: a controller with no fixed sha
 
 Every other mouse and keyboard I own was finished the day I opened the box. The Proteus never quite is, in hardware or in software, and that's the best thing about it.
 
-Byowave is a small company, so I bought a spare, just in case. Even if the worst happens, mine keeps working: the mappings live on the controller, HID mode needs no software, and Proteus Mac and the USB protocol docs are open source. But I'd much rather they thrive, and the best way to help is to try one.
+Byowave is a small company, so I bought a spare, just in case. Since then they've restocked: they're still making the Proteus and people are still ordering it, which eases most of that worry. And even if the worst happens, mine keeps working: the mappings live on the controller, HID mode needs no software, and Proteus Mac and the USB protocol docs are open source. But I'd much rather they thrive, and the best way to help is to try one.
 
 **[Get the Proteus Builder on Amazon](https://link.amazon/B0fV9rfmP)**
 
