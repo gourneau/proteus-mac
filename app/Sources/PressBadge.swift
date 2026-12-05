@@ -24,11 +24,12 @@ final class PressBadge {
     private let model = Model()
     private var panel: NSPanel?
     private var hideWork: DispatchWorkItem?
+    private var follow: Timer?   // keeps it by the pointer while it shows
     private let size = NSSize(width: 320, height: 44)
 
     func pressed(_ trigger: Trigger, result: String, mapped: Bool) {
         let prefs = Prefs.shared
-        guard prefs.showPresses || prefs.training, let here = CGEvent(source: nil)?.location else { return }
+        guard prefs.showPresses || prefs.training else { return }
         hideWork?.cancel()
         model.trigger = trigger
         model.result = result
@@ -37,12 +38,24 @@ final class PressBadge {
         model.seq += 1
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        // The button's centre lands where the scroll badge's does: just below and right of the pointer's tip.
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        let tip = NSPoint(x: here.x + 6, y: primaryHeight - here.y - 6)
-        panel.setFrameOrigin(NSPoint(x: tip.x - 6, y: tip.y - 11 - size.height / 2))
+        moveToPointer()
         panel.orderFrontRegardless()   // over the scroll badge while it shows
         withAnimation(.spring(duration: 0.32, bounce: 0.45)) { model.shown = true }
+        if follow == nil {
+            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.moveToPointer() }
+            RunLoop.main.add(timer, forMode: .common)
+            follow = timer
+        }
+    }
+
+    /// The button's centre lands where the scroll badge's does: just below and right
+    /// of the pointer's tip, wherever the pointer is now.
+    private func moveToPointer() {
+        guard let panel, let here = CGEvent(source: nil)?.location else { return }
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let tip = NSPoint(x: here.x + 6, y: primaryHeight - here.y - 6)
+        let origin = NSPoint(x: (tip.x - 6).rounded(), y: (tip.y - 11 - size.height / 2).rounded())
+        if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
     }
 
     func released(_ trigger: Trigger) {
@@ -66,7 +79,10 @@ final class PressBadge {
             guard let self, !self.model.held else { return }
             withAnimation(.easeOut(duration: 0.22)) { self.model.shown = false }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                if !self.model.shown { self.panel?.orderOut(nil) }
+                guard !self.model.shown else { return }
+                self.panel?.orderOut(nil)
+                self.follow?.invalidate()
+                self.follow = nil
             }
         }
         hideWork = work
