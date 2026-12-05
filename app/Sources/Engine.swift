@@ -212,6 +212,10 @@ final class Engine {
     private var gipPX = 0.0, gipPY = 0.0, gipPTilt = 0.0   // a stick set to always move the pointer
     private var gipPushed = -100.0            // last time the stick was past the dead zone
     private var jobBadgeAt = 0.0              // last time a stick's own scrolling showed the badge (0: hidden)
+    private var jobBadgePoint = CGPoint.zero  // ...and where
+    /// How far another mouse can nudge the pointer before the badge steps away (points):
+    /// a bump leaves it, a real move takes it away at once.
+    private let badgeNudge = 6.0
     private var pointerRem = CGPoint.zero     // sub-pixel pointer motion carried to the next frame
     private let gipPointerCurve = 2.0         // fine control near the center, fast at the edge
 
@@ -446,7 +450,11 @@ final class Engine {
         let now = CACurrentMediaTime()
         // The first report after power-on is just the resting state; after that, any
         // change means someone is using the controller.
-        if let old, old != state {
+        // A stick resting a little off center jitters; only a button or a real push counts.
+        let used = old.map { $0.buttons != state.buttons } ?? false
+            || [(state.leftX, state.leftY), (state.rightX, state.rightY)].contains { x, y in
+                hypot(Double(x), Double(y)) / 32767 > prefs.gipDeadZone }
+        if let old, old != state, used {
             if badgeWaitsForProteus { badgeWaitsForProteus = false; pointerMovedAt = 0 }
             if proteus {
                 lastActivity = now
@@ -716,7 +724,7 @@ final class Engine {
         // The badge steps aside while another mouse moves the pointer, and pops back
         // next to it once the pointer has been still for a moment.
         if action != .pointer, prefs.pointerBadge, let here = CGEvent(source: nil)?.location {
-            if abs(here.x - badgeAt.x) > 0.5 || abs(here.y - badgeAt.y) > 0.5 {
+            if hypot(here.x - badgeAt.x, here.y - badgeAt.y) > badgeNudge {
                 badgeAt = here; pointerMovedAt = now
                 if prefs.badgeHidesOnMove { PointerBadge.shared.hide() }
                 else { PointerBadge.shared.show(at: here, action: action) }   // follow the pointer
@@ -747,7 +755,7 @@ final class Engine {
         // the badge by the pointer while it works, and put it away soon after.
         if useGIP, !aside, act != action, act != .pointer, action == .pointer, prefs.pointerBadge {
             if gipTilt > prefs.gipDeadZone, let here = CGEvent(source: nil)?.location {
-                jobBadgeAt = now
+                jobBadgeAt = now; jobBadgePoint = here
                 PointerBadge.shared.show(at: here, action: act)
             } else if jobBadgeAt > 0, now - jobBadgeAt > 0.8 {
                 jobBadgeAt = 0
@@ -1033,6 +1041,13 @@ final class Engine {
             }
             return nil
         default:   // pointer motion
+            // A stick's own scrolling put the badge up and you've moved your mouse clearly
+            // away: it goes now (it comes back where you are if the stick keeps scrolling).
+            if jobBadgeAt > 0, EventSender.isProteus(event) != true,
+               hypot(event.location.x - jobBadgePoint.x, event.location.y - jobBadgePoint.y) > badgeNudge {
+                jobBadgeAt = 0
+                PointerBadge.shared.hide()
+            }
             if action != .pointer {
                 // Ask the event which device sent it; if it can't say, go by timing.
                 let sender = EventSender.isProteus(event)
@@ -1049,8 +1064,9 @@ final class Engine {
                     }
                     anchor = event.location
                 }
-                if prefs.pointerBadge, prefs.badgeHidesOnMove {   // out of the way at once
-                    pointerMovedAt = now
+                pointerMovedAt = now
+                if prefs.pointerBadge, prefs.badgeHidesOnMove,   // out of the way at once, past a nudge
+                   hypot(event.location.x - badgeAt.x, event.location.y - badgeAt.y) > badgeNudge {
                     PointerBadge.shared.hide()
                     // You've switched to another mouse: stay hidden until the Proteus is used again.
                     if prefs.badgeWaitsForProteus { badgeWaitsForProteus = true }
