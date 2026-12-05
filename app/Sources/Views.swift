@@ -2030,6 +2030,24 @@ struct ControllerPane: View {
             }
 
             Section {
+                StickJobPicker(title: "Left stick", job: $prefs.leftStick)
+                StickJobPicker(title: "Right stick", job: $prefs.rightStick)
+                if prefs.leftStick == nil && prefs.rightStick == nil {
+                    HStack {
+                        Text("Try: left stick moves the pointer, right stick scrolls")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Use This") { prefs.leftStick = .pointer; prefs.rightStick = .scroll }
+                            .buttonStyle(.glass)
+                    }
+                }
+            } header: {
+                Text("Sticks")
+            } footer: {
+                Text("For controllers with two sticks: the Proteus in gamepad mode, and Xbox, PlayStation or Switch Pro controllers. A stick that follows the layer does what the layer says (Pointer, Scroll…), and the mode button switches it; give a stick its own job and it always does that. With one stick on the pointer and the other scrolling, you can do both at once. In HID mode the Proteus has one stick, which always follows the layer.")
+            }
+
+            Section {
                 Toggle("Use other gamepads", isOn: Binding(
                     get: { prefs.gamepadUse == .on },
                     set: { prefs.gamepadUse = $0 ? .on : .off; Engine.shared.syncGamepads() }))
@@ -2212,6 +2230,23 @@ struct AppMenu: View {
     private func item(_ id: String) -> some View {
         Button { picked(id) } label: {
             Label { Text(Apps.name(id)) } icon: { Image(nsImage: Apps.icon(id)) }
+        }
+    }
+}
+
+
+/// One stick's job: follow the layer, or always do one thing.
+struct StickJobPicker: View {
+    let title: String
+    @Binding var job: StickAction?
+
+    var body: some View {
+        Picker(title, selection: $job) {
+            Text("Follows the layer").tag(StickAction?.none)
+            Divider()
+            ForEach(StickAction.allCases) { action in
+                Label(action.title, systemImage: action.symbol).tag(StickAction?.some(action))
+            }
         }
     }
 }

@@ -97,6 +97,8 @@ final class Prefs: ObservableObject {
         "gipPointerSpeed": 1600.0,   // pixels per second at full tilt in pointer layers
         "gipDeadZone": 0.12,         // fraction of full tilt; an absolute stick rests a little off center
         "gamepadUse": GamepadUse.ask.rawValue,   // other gamepads: ask when the first one connects
+        "leftStick": "",             // two-stick controllers: "" = follows the layer, else a StickAction
+        "rightStick": "",
         "trainingUntil": 0.0,        // training mode turns itself off after this (seconds since 1970; 0 = it doesn't)
     ]
 
@@ -187,6 +189,9 @@ final class Prefs: ObservableObject {
     @Published var training: Bool {
         didSet { guard !loading else { return }; d.set(training, forKey: "training"); trainingUntil = 0 }   // set by hand: no end
     }
+    /// What each stick of a two-stick controller does: nil follows the layer.
+    @Published var leftStick: StickAction? { didSet { guard !loading else { return }; d.set(leftStick?.rawValue ?? "", forKey: "leftStick") } }
+    @Published var rightStick: StickAction? { didSet { guard !loading else { return }; d.set(rightStick?.rawValue ?? "", forKey: "rightStick") } }
     @Published var trainingUntil: Double { didSet { guard !loading else { return }; d.set(trainingUntil, forKey: "trainingUntil") } }
     /// Training mode for a while (Setup's "First week"), then it turns itself off.
     func train(for seconds: Double) {
@@ -205,7 +210,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; gipTrigger = .gipStickClick; gipPointerSpeed = 0; gipDeadZone = 0; gamepadUse = .ask; remaps = []; offApps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeSpeed = true; showPresses = true; pressColors = true; training = false; trainingUntil = 0; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeSpeed = true; showPresses = true; pressColors = true; training = false; trainingUntil = 0; leftStick = nil; rightStick = nil; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
         load()
     }
 
@@ -267,6 +272,8 @@ final class Prefs: ObservableObject {
         glideLength = d.double(forKey: "glideLength")
         pointerBadge = d.bool(forKey: "pointerBadge")
         trainingUntil = d.double(forKey: "trainingUntil")
+        leftStick = StickAction(rawValue: d.string(forKey: "leftStick") ?? "")
+        rightStick = StickAction(rawValue: d.string(forKey: "rightStick") ?? "")
         badgeSpeed = d.bool(forKey: "badgeSpeed")
         showPresses = d.bool(forKey: "showPresses")
         pressColors = d.bool(forKey: "pressColors")

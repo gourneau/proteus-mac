@@ -200,6 +200,8 @@ final class Engine {
     private var gipStates: [UInt64: GIPState] = [:]
     private var gipStatus: [UInt64: GIPStatus] = [:]
     private var gipX = 0.0, gipY = 0.0, gipTilt = 0.0
+    private var gipAct: StickAction?          // what that stick does, if it has its own job (nil: the layer's)
+    private var gipPX = 0.0, gipPY = 0.0, gipPTilt = 0.0   // a stick set to always move the pointer
     private var gipPushed = -100.0            // last time the stick was past the dead zone
     private var pointerRem = CGPoint.zero     // sub-pixel pointer motion carried to the next frame
     private let gipPointerCurve = 2.0         // fine control near the center, fast at the edge
@@ -445,18 +447,34 @@ final class Engine {
         for b in GIPButton.allCases where before.pressed(b) != after.pressed(b) {
             button(Trigger(gip: b), down: after.pressed(b), now: now)
         }
-        // Either stick does what the layer says; the one pushed furthest wins.
-        var best = (x: 0.0, y: 0.0, tilt: 0.0)
+        // Each stick, furthest across controllers (-1...1, y down).
+        var sticks = [(x: 0.0, y: 0.0, tilt: 0.0), (x: 0.0, y: 0.0, tilt: 0.0)]
         for s in gipStates.values {
-            for (x, y) in [(s.leftX, s.leftY), (s.rightX, s.rightY)] {
+            for (i, (x, y)) in [(s.leftX, s.leftY), (s.rightX, s.rightY)].enumerated() {
                 let nx = Double(x) / 32767, ny = -Double(y) / 32767   // GIP: up is positive
                 let tilt = (nx * nx + ny * ny).squareRoot()
-                if tilt > best.tilt { best = (nx, ny, tilt) }
+                if tilt > sticks[i].tilt { sticks[i] = (nx, ny, tilt) }
             }
         }
-        if best.tilt > 1 { best = (best.x / best.tilt, best.y / best.tilt, 1) }
-        (gipX, gipY, gipTilt) = best
-        if gipTilt > prefs.gipDeadZone, !aside {
+        // A stick with its own job (Controller → Sticks) does that whatever the layer;
+        // the others follow the layer, the one pushed furthest winning. A stick set to
+        // move the pointer does so alongside the other one.
+        var other = (x: 0.0, y: 0.0, tilt: 0.0), pointer = (x: 0.0, y: 0.0, tilt: 0.0)
+        var otherAct: StickAction?
+        for (i, role) in [prefs.leftStick, prefs.rightStick].enumerated() {
+            var v = sticks[i]
+            if v.tilt > 1 { v = (v.x / v.tilt, v.y / v.tilt, 1) }
+            if role == .pointer {
+                if v.tilt > pointer.tilt { pointer = v }
+            } else if v.tilt > other.tilt {
+                other = v
+                if v.tilt > prefs.gipDeadZone { otherAct = role }
+            }
+        }
+        (gipX, gipY, gipTilt) = other
+        (gipPX, gipPY, gipPTilt) = pointer
+        if other.tilt > prefs.gipDeadZone { gipAct = otherAct }   // kept after letting go, so a scroll can glide out
+        if max(gipTilt, gipPTilt) > prefs.gipDeadZone, !aside {
             gipPushed = now
             updateTicker()   // pointer layers only tick while the stick is pushed
         }
@@ -659,9 +677,12 @@ final class Engine {
 
     // MARK: Scrolling
 
+    /// A stick has a job of its own (Controller → Sticks).
+    private var sticksHaveJobs: Bool { prefs.leftStick != nil || prefs.rightStick != nil }
+
     private func updateTicker() {
-        if action != .scroll { motion.stop() }
-        if action != .pointer || previewing || (!aside && gipTilt > prefs.gipDeadZone) {
+        if action != .scroll, !(sticksHaveJobs && [prefs.leftStick, prefs.rightStick].contains(.scroll)) { motion.stop() }
+        if action != .pointer || previewing || (!aside && max(gipTilt, gipPTilt) > prefs.gipDeadZone) {
             guard !clock.running else { return }
             lastTick = CACurrentMediaTime()
             clock.start()
@@ -697,15 +718,23 @@ final class Engine {
         var ny = (now - lastY < stale ? rawY : 0) / full
         // Controller mode: an absolute stick, already -1...1. HID motion wins while it's arriving.
         let useGIP = gipDongles + padsInUse > 0 && nx == 0 && ny == 0
-        if useGIP { nx = gipX; ny = gipY }
+        var act = action   // what this stick does: the layer's, or its own job
+        if useGIP {
+            nx = gipX; ny = gipY
+            if !aside, sticksHaveJobs, let job = gipAct { act = job }
+        }
         // A stick held still sends nothing new, but it's still pushed.
-        if useGIP, gipTilt > prefs.gipDeadZone { gipPushed = now }
+        if useGIP, max(gipTilt, gipPTilt) > prefs.gipDeadZone { gipPushed = now }
+        // The stick set to always move the pointer.
+        if useGIP, !aside, gipPTilt > prefs.gipDeadZone { movePointer(gipPX, gipPY, dt: dt) }
         let tilt = (nx * nx + ny * ny).squareRoot()
         if tilt > 1 { nx /= tilt; ny /= tilt }
-        if action == .pointer {
-            if useGIP, !aside { movePointer(nx, ny, dt: dt) }
-            // Nothing left to do in a pointer layer once the stick is centered.
-            if !previewing, aside || gipTilt <= prefs.gipDeadZone { updateTicker(); return }
+        if act == .pointer {
+            if useGIP, !aside, gipTilt > prefs.gipDeadZone { movePointer(nx, ny, dt: dt) }
+            // Nothing left to do in a pointer layer once the sticks are centered.
+            if !previewing, aside || max(gipTilt, gipPTilt) <= prefs.gipDeadZone { updateTicker(); return }
+        } else if action == .pointer, !previewing, now - gipPushed > 2 {
+            updateTicker(); return   // a stick's own scrolling has had time to settle
         }
 
         var speed = 0.0, boost = 1.0, level = 0.0   // level: 0...1 of the curve, for the badge's ring
@@ -722,13 +751,13 @@ final class Engine {
             level = pow(t, prefs.curve)
             speed = level * prefs.topSpeed * boost
 
-            if action == .appSwitcher || action == .spaces {
+            if act == .appSwitcher || act == .spaces {
                 step(nx: nx, ny: ny, tilt: t, boost: boost, now: now)
                 publishPreview(now, nx, ny, 0, boost)
                 return
             }
 
-            if action == .volume {
+            if act == .volume {
                 // Up for louder, down for quieter; the further you push, the faster.
                 let rate = pow(t, prefs.curve) * prefs.volumeRate / 100 * boost   // fraction per second
                 speed = rate * 100
@@ -754,7 +783,7 @@ final class Engine {
             var ux = prefs.horizontal ? nx : 0, uy = ny
             if prefs.horizontal, prefs.axisLock { if abs(uy) >= abs(ux) { ux = 0 } else { uy = 0 } }
             let len = (ux * ux + uy * uy).squareRoot()
-            if action == .scroll, len > 0 {
+            if act == .scroll, len > 0 {
                 // Stick direction is the direction you travel through the page.
                 let sign = prefs.reverse ? 1.0 : -1.0
                 targetX = sign * ux / len * speed
@@ -763,10 +792,10 @@ final class Engine {
         } else {
             holdTime = 0
             stepArmed = true; stepKey = nil
-            if action == .volume { PointerBadge.shared.level(0, hot: false) }
+            if act == .volume { PointerBadge.shared.level(0, hot: false) }
         }
 
-        if action == .scroll {
+        if act == .scroll {
             // Which way you travel through the page (whatever Reverse says): the opposite
             // of the scroll's sign. Deeper glow the further you push; orange with boost.
             PointerBadge.shared.level(level, hot: boost > 1.05, toward: CGVector(dx: -targetX, dy: -targetY))
