@@ -51,46 +51,53 @@ struct SettingsView: View {
         Binding(get: { Pane(rawValue: live.pane) ?? .overview }, set: { live.pane = ($0 ?? .overview).rawValue })
     }
 
-    /// The page list always shows: no button hides it, and dragging it shut brings it back.
-    @State private var columns = NavigationSplitViewVisibility.all
-
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        // A fixed sidebar and the page, side by side. Not a split view: there's no divider
+        // to drag and nothing to collapse, so the page list never moves or goes missing.
+        HStack(spacing: 0) {
             List(Pane.allCases, selection: pane) { p in
                 Label(p.title, systemImage: p.symbol).tag(p)
             }
-            .navigationSplitViewColumnWidth(200)   // fixed: the divider doesn't drag
-            .toolbar(removing: .sidebarToggle)
-        } detail: {
-            Group {
-                switch pane.wrappedValue ?? .overview {
-                case .overview: OverviewPane(openSetup: openSetup)
-                case .controller: ControllerPane()
-                case .scrolling: ScrollingPane()
-                case .acceleration: AccelerationPane()
-                case .modeButton: LayersPane()
-                case .buttons: ButtonsPane()
-                case .indicator: IndicatorPane()
-                case .stats: StatsPane()
-                case .general: GeneralPane(openSetup: openSetup)
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .frame(width: 200)
+            .background(SidebarMaterial().ignoresSafeArea())
+            Divider().ignoresSafeArea()
+            NavigationStack {
+                Group {
+                    switch pane.wrappedValue ?? .overview {
+                    case .overview: OverviewPane(openSetup: openSetup)
+                    case .controller: ControllerPane()
+                    case .scrolling: ScrollingPane()
+                    case .acceleration: AccelerationPane()
+                    case .modeButton: LayersPane()
+                    case .buttons: ButtonsPane()
+                    case .indicator: IndicatorPane()
+                    case .stats: StatsPane()
+                    case .general: GeneralPane(openSetup: openSetup)
+                    }
                 }
+                .navigationTitle((pane.wrappedValue ?? .overview).title)
+                // Pages scroll under a solid bar, so their text never runs into the title.
+                .scrollEdgeEffectStyle(.hard, for: .top)
+                // Pages only scroll up and down, and don't rubber-band when they fit.
+                .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
             }
-            .navigationTitle((pane.wrappedValue ?? .overview).title)
-            // Pages scroll under a solid bar, so their text never runs into the title.
-            .scrollEdgeEffectStyle(.hard, for: .top)
-            // Pages only scroll up and down, and don't rubber-band when they fit.
-            .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
-        }
-        .frame(minWidth: 680, minHeight: 480)   // the window's own minimum matches (main.swift)
-        // If the sidebar gets closed, open it again, but not in the middle of a resize
-        // (that fights the drag): once you let go.
-        .onChange(of: columns) {
-            if columns != .all, NSApp.keyWindow?.inLiveResize != true { columns = .all }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification)) { _ in
-            if columns != .all { columns = .all }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+}
+
+/// The standard sidebar background, behind the page list.
+struct SidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = .sidebar
+        v.blendingMode = .behindWindow
+        v.state = .followsWindowActiveState
+        return v
+    }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
 /// Status in one line, shared by the panes and the menu.
@@ -837,9 +844,7 @@ struct ButtonsPane: View {
             }
 
             Section {
-                scopePicker
-                if controllerKeys.count > 1 { controllerPicker }
-                appPicker
+                scopeBar
                 if !prefs.remaps.contains(where: inScope) {
                     Label(emptyText, systemImage: "hand.tap")
                         .foregroundStyle(.secondary)
@@ -928,16 +933,32 @@ struct ButtonsPane: View {
             set: { new in if let i = prefs.remaps.firstIndex(where: { $0.id == id }) { prefs.remaps[i] = new } })
     }
 
-    /// Every layer, or one layer's own remaps, with how many each has.
-    @ViewBuilder private var scopePicker: some View {
-        let picker = Picker("Applies in", selection: $scope) {
-            Text(scopeTitle("Every layer", nil)).tag(UUID?.none)
-            ForEach(prefs.layers) { Text(scopeTitle($0.name, $0.id)).tag(UUID?.some($0.id)) }
-        }
-        if prefs.layers.count <= 4 {
-            picker.pickerStyle(.segmented)
-        } else {
-            picker
+    /// Which remaps to show (and which a new one is for): a layer, a controller and an
+    /// app, each "every" or one, as menus in one row, so any number of each fits.
+    private var scopeBar: some View {
+        HStack(spacing: 8) {
+            Text("Showing").foregroundStyle(.secondary)
+            Spacer()
+            Picker("Layer", selection: $scope) {
+                Label(scopeTitle("Every layer", nil), systemImage: "square.3.layers.3d").tag(UUID?.none)
+                Divider()
+                ForEach(prefs.layers) { Label(scopeTitle($0.name, $0.id), systemImage: $0.stick.symbol).tag(UUID?.some($0.id)) }
+            }
+            .labelsHidden().fixedSize()
+            .help("Remaps for every layer, or one layer's own")
+            if controllerKeys.count > 1 {
+                Picker("Controller", selection: $controllerScope) {
+                    Label(controllerTitle("Every controller", nil), systemImage: "gamecontroller").tag(String?.none)
+                    Divider()
+                    ForEach(controllerKeys, id: \.self) { key in
+                        Label(controllerTitle(Prefs.controllerName(key), key),
+                              systemImage: key == Prefs.proteusKey ? "cube.transparent" : "gamecontroller.fill").tag(String?.some(key))
+                    }
+                }
+                .labelsHidden().fixedSize()
+                .help("Remaps for every controller, or one controller's own")
+            }
+            appPicker
         }
     }
 
@@ -964,15 +985,6 @@ struct ButtonsPane: View {
             .filter { seen.insert($0).inserted }
     }
 
-    /// Every controller, or one controller's own remaps.
-    @ViewBuilder private var controllerPicker: some View {
-        let picker = Picker("Controller", selection: $controllerScope) {
-            Text(controllerTitle("Every controller", nil)).tag(String?.none)
-            ForEach(controllerKeys, id: \.self) { Text(controllerTitle(Prefs.controllerName($0), $0)).tag(String?.some($0)) }
-        }
-        if controllerKeys.count <= 3 { picker.pickerStyle(.segmented) } else { picker }
-    }
-
     private func controllerTitle(_ name: String, _ key: String?) -> String {
         let n = prefs.remaps.filter { $0.controller == key && $0.layer == scope && $0.app == appScope }.count
         return n > 0 ? "\(name) · \(n)" : name
@@ -986,29 +998,30 @@ struct ButtonsPane: View {
             .sorted { Apps.name($0).localizedStandardCompare(Apps.name($1)) == .orderedAscending }
     }
 
-    /// Every app, or one app's own remaps.
+    /// Every app, or one app's own remaps; adding an app is in the same menu.
     private var appPicker: some View {
-        LabeledContent("App") {
-            HStack(spacing: 8) {
-                Menu {
-                    Button("Every App") { appScope = nil }
-                    if !scopedApps.isEmpty { Divider() }
-                    ForEach(scopedApps, id: \.self) { id in
-                        let n = prefs.remaps.filter { $0.app == id }.count
-                        Button { appScope = id } label: {
-                            Label { Text(n > 0 ? "\(Apps.name(id)) · \(n)" : Apps.name(id)) } icon: { Image(nsImage: Apps.icon(id)) }
-                        }
-                    }
-                } label: {
-                    if let appScope { AppLabel(id: appScope) } else { Text("Every App") }
+        Menu {
+            Button { appScope = nil } label: { Label("Every App", systemImage: appScope == nil ? "checkmark" : "macwindow") }
+            if !scopedApps.isEmpty { Divider() }
+            ForEach(scopedApps, id: \.self) { id in
+                let n = prefs.remaps.filter { $0.app == id }.count
+                Button { appScope = id } label: {
+                    Label { Text((appScope == id ? "✓ " : "") + (n > 0 ? "\(Apps.name(id)) · \(n)" : Apps.name(id))) }
+                        icon: { Image(nsImage: Apps.icon(id)) }
                 }
-                .fixedSize()
-                AppMenu(title: "Add App", exclude: scopedApps) { id in
+            }
+            Divider()
+            Menu("Add App") {
+                AppMenuItems(exclude: scopedApps) { id in
                     if !pickedApps.contains(id) { pickedApps.append(id) }
                     appScope = id
                 }
             }
+        } label: {
+            if let appScope { AppLabel(id: appScope) } else { Label("Every App", systemImage: "macwindow") }
         }
+        .fixedSize()
+        .help("Remaps for every app, or one app's own")
     }
 
     /// A new remap, waiting for its Proteus button right away.
@@ -2241,20 +2254,31 @@ struct AppMenu: View {
 
     var body: some View {
         Menu {
-            let running = Apps.running().filter { !exclude.contains($0) }
-            if let last = live.lastApp, !exclude.contains(last) {
-                Section("Last Used") { item(last) }
-            }
-            Section("Running") {
-                ForEach(running.filter { $0 != live.lastApp }, id: \.self) { item($0) }
-            }
-            Divider()
-            Button("Choose Another App…") { if let id = Apps.choose(), !exclude.contains(id) { picked(id) } }
+            AppMenuItems(exclude: exclude, picked: picked)
         } label: {
             Label(title, systemImage: "plus.circle.fill")
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+    }
+}
+
+/// The apps to pick from, for a menu: the last one used, the running ones, or any.
+struct AppMenuItems: View {
+    var exclude: [String] = []
+    let picked: (String) -> Void
+    @ObservedObject var live = Live.shared
+
+    var body: some View {
+        let running = Apps.running().filter { !exclude.contains($0) }
+        if let last = live.lastApp, !exclude.contains(last) {
+            Section("Last Used") { item(last) }
+        }
+        Section("Running") {
+            ForEach(running.filter { $0 != live.lastApp }, id: \.self) { item($0) }
+        }
+        Divider()
+        Button("Choose Another App…") { if let id = Apps.choose(), !exclude.contains(id) { picked(id) } }
     }
 
     private func item(_ id: String) -> some View {
