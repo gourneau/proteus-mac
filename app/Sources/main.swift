@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         updateIcon()
         // Permissions get granted in System Settings while we run, and the dongle
         // comes and goes, so keep checking.
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.engine.refresh() }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.engine.refresh(); self?.checkPermissions() }
         RunLoop.main.add(timer, forMode: .common)
 
         // Displays come and go (and get rearranged); keep our windows on a screen.
@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if UserDefaults.standard.bool(forKey: "demo"), scrollPreview > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 PointerBadge.shared.show(at: CGEvent(source: nil)?.location ?? .zero, action: .scroll)
-                PointerBadge.shared.level(scrollPreview, hot: scrollPreview > 0.9, dir: 1)
+                PointerBadge.shared.level(scrollPreview, hot: scrollPreview > 0.9, toward: CGVector(dx: 0, dy: 1))
             }
         }
         // `--args -demo YES -snapshot <folder>`: after a moment, draw each of the app's
@@ -95,8 +95,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // yet at launch, so go by what's plugged in.
         let usb = live.usbProducts
         let controllerModeOnly = usb.contains(proteusGIPProduct) && !usb.contains(proteusHIDProduct)
-        if (!live.inputMonitoring && !controllerModeOnly) || !live.accessibility
+        // Setup opens the first time, and whenever a permission is missing.
+        let demo = UserDefaults.standard.bool(forKey: "demo")
+        let firstTime = !demo && !UserDefaults.standard.bool(forKey: "setupSeen")
+        if (!live.inputMonitoring && !controllerModeOnly) || !live.accessibility || firstTime
             || UserDefaults.standard.bool(forKey: "showSetup") { showSetup() }
+        if !demo { UserDefaults.standard.set(true, forKey: "setupSeen") }
+        permissions = (live.inputMonitoring, live.accessibility)
     }
 
     func applicationWillTerminate(_ note: Notification) {
@@ -115,6 +120,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         live.ready ? showSettings() : showSetup()
         return false
+    }
+
+    /// Permissions as last seen, to notice one being turned off while we run.
+    private var permissions = (input: false, access: false)
+
+    /// A permission went away (someone turned it off in System Settings, or macOS reset
+    /// it): the Proteus stops working, so say so in Setup, once each time.
+    private func checkPermissions() {
+        let now = (input: live.inputMonitoring, access: live.accessibility)
+        if (permissions.input && !now.input) || (permissions.access && !now.access) {
+            live.permissionLost = true
+            showSetup()
+        }
+        if live.ready { live.set(\.permissionLost, false) }
+        permissions = now
     }
 
     private func updateIcon() {
@@ -188,7 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func showSetup() {
         if setupWindow == nil {
-            let w = window("Proteus Mac Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() }),
+            let w = window("Proteus Mac Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() },
+                                                          openSettings: { [weak self] pane in self?.showSettings(pane: pane) }),
                            resizable: true)
             // Big enough to show all three steps at once, but never taller than the screen.
             let visible = Screens.underPointer()?.visibleFrame.height ?? 900

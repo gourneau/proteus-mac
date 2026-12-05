@@ -245,6 +245,21 @@ final class Engine {
             ProteusCable.shared.start()
         }
         syncGamepads()
+        prefs.expireTraining()
+        // A permission turned off in System Settings while we run: let go of what it gave
+        // us, so turning it back on starts clean (and Setup can say what's missing).
+        if !axOK, let t = tap {
+            CFMachPortInvalidate(t)
+            tap = nil
+        }
+        if !inputOK, let m = manager {
+            releasePointer()
+            IOHIDManagerUnscheduleFromRunLoop(m, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+            IOHIDManagerClose(m, IOOptionBits(kIOHIDOptionsTypeNone))
+            manager = nil
+            pointerDevices.removeAll()
+            devices = 0
+        }
         if manager == nil, inputOK { openHID() }
         if tap == nil, axOK { installTap() }
         if let tap, axOK, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
@@ -723,7 +738,7 @@ final class Engine {
                     if let level = SystemVolume.get(), SystemVolume.set(level + Float(change)) {
                         let now = SystemVolume.get() ?? level
                         HUD.shared.showLevel(now)
-                        PointerBadge.shared.level(Double(now), hot: false)
+                        PointerBadge.shared.level(Double(now), hot: false, toward: CGVector(dx: 0, dy: ny))
                     } else {
                         remV += change * 64   // fall back to 1/64 volume key steps
                         while abs(remV) >= 1 {
@@ -752,10 +767,9 @@ final class Engine {
         }
 
         if action == .scroll {
-            // Which way you travel through the page (whatever Reverse says): down while
-            // the scroll is negative. Full ring at full tilt; orange once boost kicks in.
-            let dir = targetY != 0 && abs(targetY) >= abs(targetX) * 0.5 ? (targetY < 0 ? 1 : -1) : 0
-            PointerBadge.shared.level(level, hot: boost > 1.05, dir: dir)
+            // Which way you travel through the page (whatever Reverse says): the opposite
+            // of the scroll's sign. Deeper glow the further you push; orange with boost.
+            PointerBadge.shared.level(level, hot: boost > 1.05, toward: CGVector(dx: -targetX, dy: -targetY))
             motion.smoothing = prefs.smoothing
             motion.style = prefs.scrollStyle
             motion.glide = prefs.glide

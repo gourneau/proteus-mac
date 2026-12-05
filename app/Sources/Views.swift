@@ -525,8 +525,8 @@ struct ScrollingPane: View {
                 Toggle("Keep the pointer still while scrolling", isOn: $prefs.lockPointer)
                 Toggle("Show a scroll badge next to the pointer", isOn: $prefs.pointerBadge)
                 if prefs.pointerBadge {
-                    Toggle("Show the scroll speed around it", isOn: $prefs.badgeSpeed)
-                        .help("A ring fills as you scroll faster and turns orange when the boost kicks in. In a volume layer it shows the volume.")
+                    Toggle("Glow with the scroll speed", isOn: $prefs.badgeSpeed)
+                        .help("The badge glows on the side you're scrolling toward, deeper the faster you go, and turns orange when the boost kicks in.")
                     Toggle("Hide the badge while the pointer moves", isOn: $prefs.badgeHidesOnMove)
                     if prefs.badgeHidesOnMove {
                         Toggle("Wait for the Proteus before bringing it back", isOn: $prefs.badgeWaitsForProteus)
@@ -1454,6 +1454,10 @@ struct IndicatorPane: View {
                 Toggle("Xbox colours for A, B, X and Y", isOn: $prefs.pressColors)
                     .disabled(!prefs.showPresses && !prefs.training)
                 Toggle("Training mode: also show what each press does", isOn: $prefs.training)
+                if prefs.training, prefs.trainingUntil > 0 {
+                    Text("Turns itself off \(Date(timeIntervalSince1970: prefs.trainingUntil).formatted(.relative(presentation: .named))), or turn it off here any time.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 HStack {
                     Text("Try it")
                     Spacer()
@@ -1647,10 +1651,135 @@ struct SetupView: View {
     @ObservedObject var live = Live.shared
     @ObservedObject var prefs = Prefs.shared
     var close: () -> Void
+    var openSettings: (String) -> Void = { _ in }
+    /// 0: permissions and connecting. 1: a few optional choices.
+    @State private var page = UserDefaults.standard.integer(forKey: "setupPage")
 
     var body: some View {
-        let allDone = live.ready && live.connected && live.heardInput
-        ScrollView {
+        VStack(spacing: 0) {
+            ScrollView {
+                Group {
+                    if page == 0 { permissionsPage } else { choicesPage }
+                }
+                .padding(.horizontal, 32).padding(.top, 24).padding(.bottom, 16)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+            }
+            Divider()
+            bottomBar
+        }
+        .animation(.smooth, value: live.ready)
+        .animation(.smooth, value: live.connected)
+        .animation(.smooth, value: page)
+        .onChange(of: live.permissionLost) { if live.permissionLost { page = 0 } }
+    }
+
+    private var allDone: Bool { live.ready && live.connected && live.heardInput }
+
+    private var bottomBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 6) {   // which page
+                ForEach(0..<2) { i in
+                    Circle().fill(i == page ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.secondary)).frame(width: 7, height: 7)
+                }
+            }
+            Spacer()
+            if page == 0 {
+                Button(allDone ? "Close" : "Skip for Now", action: close)
+                    .buttonStyle(.glass).controlSize(.large)
+                Button("Continue") { page = 1 }
+                    .buttonStyle(.glassProminent).controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                Button("Back") { page = 0 }
+                    .buttonStyle(.glass).controlSize(.large)
+                Button("Done", action: close)
+                    .buttonStyle(.glassProminent).controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(.horizontal, 24).padding(.vertical, 14)
+    }
+
+    // MARK: Page 2: make it yours
+
+    private enum Training: Hashable { case off, week, always }
+    private var training: Binding<Training> {
+        Binding(get: { !prefs.training ? .off : prefs.trainingUntil > 0 ? .week : .always },
+                set: {
+                    switch $0 {
+                    case .off: prefs.training = false
+                    case .week: prefs.train(for: 7 * 24 * 3600)
+                    case .always: prefs.training = true
+                    }
+                })
+    }
+    @State private var openAtLogin = SMAppService.mainApp.status == .enabled
+
+    private var choicesPage: some View {
+        VStack(spacing: 22) {
+            VStack(spacing: 8) {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 40)).foregroundStyle(.tint)
+                Text("Make It Yours").font(.title.weight(.semibold))
+                Text("A few choices to start with. All optional: skip any of them, and change them any time in Settings.")
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            VStack(spacing: 12) {
+                Choice(symbol: "graduationcap", title: "Training mode", more: "indicator", openSettings: openSettings,
+                       detail: "While you learn the controller, each button you press pops up by the pointer with what it did, like “Left click” or “Go to Scroll”. Recommended for your first week.") {
+                    Picker("Training mode", selection: training) {
+                        Text("Off").tag(Training.off)
+                        Text("First Week").tag(Training.week)
+                        Text("Always").tag(Training.always)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    if prefs.training, prefs.trainingUntil > 0 {
+                        Text("Turns itself off \(Date(timeIntervalSince1970: prefs.trainingUntil).formatted(.relative(presentation: .named))).")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Choice(symbol: "hand.tap", title: "Show the button you press", more: "indicator", openSettings: openSettings,
+                       detail: "A little badge by the pointer, in Xbox colours, each time you press a button.", inline: true) {
+                    Toggle("Show the button you press", isOn: $prefs.showPresses).labelsHidden().toggleStyle(.switch)
+                }
+                Choice(symbol: "arrow.up.and.down", title: "Scroll badge", more: "scrolling", openSettings: openSettings,
+                       detail: "In the Scroll layer, a badge by the pointer that glows on the side you're scrolling toward, more the faster you go.", inline: true) {
+                    Toggle("Scroll badge", isOn: $prefs.pointerBadge).labelsHidden().toggleStyle(.switch)
+                }
+                Choice(symbol: "square.3.layers.3d", title: "The mode button", more: "modeButton", openSettings: openSettings,
+                       detail: "Pressing the stick in steps to the next layer (Pointer, Scroll…). Or hold it for the next layer, and let go to come back.") {
+                    Picker("The mode button", selection: $prefs.behavior) {
+                        Text("Press to Switch").tag(ButtonBehavior.toggle)
+                        Text("Hold").tag(ButtonBehavior.hold)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                Choice(symbol: "speaker.wave.2", title: "Sounds", more: "indicator", openSettings: openSettings,
+                       detail: "A short sound when the layer changes, so you know without looking.", inline: true) {
+                    Toggle("Sounds", isOn: $prefs.sound).labelsHidden().toggleStyle(.switch)
+                }
+                Choice(symbol: "gamecontroller", title: "Other gamepads", more: "controller", openSettings: openSettings,
+                       detail: "Use Xbox, PlayStation and other controllers macOS knows the same way as the Proteus. Off leaves them to games." + (live.gamepads.isEmpty ? "" : " Connected now: " + live.gamepads.map(\.name).joined(separator: ", ") + "."), inline: true) {
+                    Toggle("Other gamepads", isOn: Binding(get: { prefs.gamepadUse == .on },
+                                                           set: { prefs.gamepadUse = $0 ? .on : .off; Engine.shared.syncGamepads() }))
+                        .labelsHidden().toggleStyle(.switch)
+                }
+                Choice(symbol: "power", title: "Open at login", more: "general", openSettings: openSettings,
+                       detail: "Start Proteus Mac when you log in, so the Proteus always works.", inline: true) {
+                    Toggle("Open at login", isOn: $openAtLogin).labelsHidden().toggleStyle(.switch)
+                        .onChange(of: openAtLogin) { _, on in
+                            if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
+                        }
+                }
+            }
+            Button("Open All Settings…") { openSettings("overview") }
+                .buttonStyle(.link)
+        }
+    }
+
+    // MARK: Page 1: permissions and connecting
+
+    private var permissionsPage: some View {
         VStack(spacing: 22) {
             VStack(spacing: 8) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 80, height: 80)
@@ -1658,7 +1787,15 @@ struct SetupView: View {
                 Text("Three steps. Each one checks itself off as you go.")
                     .foregroundStyle(.secondary)
             }
-            .padding(.top, 8)
+
+            if live.permissionLost && !live.ready {
+                Label("A permission Proteus Mac needs was turned off, so the Proteus has stopped working. Turn it back on below. If you meant to, you can quit Proteus Mac instead.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(14)
+                    .glassEffect(.regular.tint(.orange.opacity(0.18)), in: .rect(cornerRadius: 16))
+            }
 
             VStack(spacing: 12) {
                 Step(number: 1, done: (live.inputMonitoring && live.hidOpen) || live.controllerModeOnly,
@@ -1728,25 +1865,49 @@ struct SetupView: View {
                 .padding(.horizontal, 18).padding(.vertical, 12)
                 .glassEffect(.regular.tint(.green.opacity(0.25)), in: .capsule)
             }
-
-            HStack {
-                Spacer()
-                Button(allDone ? "Done" : "Close", action: close)
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
-            }
         }
-        .padding(32)
-        .frame(maxWidth: 640)
-        .frame(maxWidth: .infinity)
-        }
-        .animation(.smooth, value: live.ready)
-        .animation(.smooth, value: live.connected)
     }
 
     func openPrivacy(_ pane: String) {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
+    }
+}
+
+/// One optional choice in Setup: what it is, its control, and a link to the rest of it.
+struct Choice<Control: View>: View {
+    let symbol: String
+    let title: String
+    let more: String          // the Settings page with everything about it
+    var openSettings: (String) -> Void
+    let detail: String
+    var inline = false        // a switch: beside the title instead of below
+    @ViewBuilder var control: Control
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.tint)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(.fill.secondary))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center) {
+                    Text(title).font(.headline)
+                    Spacer()
+                    if inline { control }   // a switch sits by its title
+                }
+                Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline) {
+                    if !inline { VStack(alignment: .leading, spacing: 4) { control } }
+                    Spacer()
+                    Button("More in Settings") { openSettings(more) }
+                        .buttonStyle(.link).font(.callout)
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(16)
+        .background(.fill.quinary, in: .rect(cornerRadius: 18))
     }
 }
 
