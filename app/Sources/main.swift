@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var settingsWindow: NSWindow?
     private var setupWindow: NSWindow?
     private var watchers = Set<AnyCancellable>()
-    private var shownIcon: (action: StickAction, ready: Bool)?
+    private var shownIcon: (action: StickAction, ready: Bool, asleep: Bool)?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let menu = NSMenu()
@@ -94,10 +94,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func updateIcon() {
-        let state = (action: live.action, ready: live.ready && live.connected)
+        let state = (action: live.action, ready: live.ready && live.connected, asleep: live.ready && live.controllerAsleep)
         guard shownIcon == nil || shownIcon! != state else { return }
         shownIcon = state
-        statusItem.button?.image = MenuIcon.image(action: state.action, ready: state.ready)
+        statusItem.button?.image = state.asleep ? MenuIcon.asleep() : MenuIcon.image(action: state.action, ready: state.ready)
+        statusItem.button?.toolTip = state.asleep ? "Proteus asleep: press the power button (the triangle) to wake it" : nil
     }
 
     // MARK: Menu
@@ -106,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.removeAllItems()
         let status = !live.ready ? "Needs setup"
             : !live.connected ? "Proteus not connected"
+            : live.controllerAsleep ? "Proteus asleep · press the power button"
             : "Proteus connected" + (live.modeName.map { " · \($0)" } ?? "")
         menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
         menu.addItem(.separator())

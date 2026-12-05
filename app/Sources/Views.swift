@@ -83,6 +83,7 @@ struct SettingsView: View {
 func statusText(_ live: Live) -> (String, Color) {
     if !live.ready { return ("Needs setup", .orange) }
     if !live.connected { return ("Proteus not connected", .secondary) }
+    if live.controllerAsleep { return ("Proteus asleep", .secondary) }
     let color: Color = live.action == .pointer ? .blue : live.action == .scroll ? .green : .purple
     return (live.layerName, color)
 }

@@ -24,12 +24,12 @@ enum Indicator: String, CaseIterable, Identifiable {
     }
 }
 
-/// Units for Stats distances.
 /// Other gamepads (Xbox, PlayStation, Switch Pro...): ask the first time one connects, or not.
 enum GamepadUse: String {
     case ask, on, off
 }
 
+/// Units for Stats distances.
 enum StatsUnits: String, CaseIterable, Identifiable {
     case automatic, metric, us
     var id: String { rawValue }
@@ -324,6 +324,7 @@ final class Live: ObservableObject {
     @Published var gipBattery: Int?           // gamepad mode: the dongle's battery level, 0 (low) to 3 (full)
     @Published var cable: CableInfo?          // the controller on its USB cable: details, blocks, battery
     @Published var gipError: String?          // why a controller-mode dongle couldn't be opened
+    @Published var gipAsleep = false          // controller-mode dongles all say no controller is connected
     @Published var inputMonitoring = false
     @Published var accessibility = false
     @Published var hidOpen = false
@@ -349,6 +350,14 @@ final class Live: ObservableObject {
         if gip { return "Gamepad mode" }
         if hid { return "HID mode" }
         return nil
+    }
+    /// A dongle is plugged in but the controller isn't talking to it: off or asleep.
+    /// Controller mode knows for sure (the dongle's status packets); in HID mode it
+    /// means nothing has been heard since the dongle was plugged in.
+    var controllerAsleep: Bool {
+        if gipOpen && !hidConnected { return gipAsleep }
+        if hidConnected && !gipOpen { return !heardInput }
+        return false
     }
     var controllerModeOnly: Bool { gipOpen && !hidConnected && !usbProducts.contains(proteusHIDProduct) }
     var ready: Bool { tapOn && (hidOpen || controllerModeOnly) }

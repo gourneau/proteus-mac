@@ -48,6 +48,34 @@ enum MenuIcon {
         img.accessibilityDescription = "Proteus Mac: stick \(action.title.lowercased())"
         return img
     }
+
+    /// The controller is off or asleep: the ring with closed eyes, and a "z z"
+    /// drifting up from its shoulder.
+    static func asleep() -> NSImage {
+        let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.set()
+            let ring = NSBezierPath(ovalIn: NSRect(x: 1, y: 1, width: 12, height: 12))
+            ring.lineWidth = 1.4
+            ring.stroke()
+            for x in [4.8, 9.2] {   // closed eyes: little downward curves
+                let eye = NSBezierPath()
+                eye.appendArc(withCenter: NSPoint(x: x, y: 7.9), radius: 1.5, startAngle: 200, endAngle: 340)
+                eye.lineWidth = 1.2; eye.lineCapStyle = .round
+                eye.stroke()
+            }
+            for (x, y, size) in [(12.6, 11.2, 2.9), (15.4, 15.0, 2.2)] {   // a big z, then a small one
+                let z = NSBezierPath()
+                z.lineWidth = size > 2.5 ? 1.3 : 1.1; z.lineCapStyle = .round; z.lineJoinStyle = .round
+                z.move(to: NSPoint(x: x, y: y + size)); z.line(to: NSPoint(x: x + size, y: y + size))
+                z.line(to: NSPoint(x: x, y: y)); z.line(to: NSPoint(x: x + size, y: y))
+                z.stroke()
+            }
+            return true
+        }
+        img.isTemplate = true
+        img.accessibilityDescription = "Proteus Mac: controller asleep"
+        return img
+    }
 }
 
 enum Aurora {

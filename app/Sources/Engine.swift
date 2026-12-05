@@ -339,6 +339,7 @@ final class Engine {
         gipDongles = open.count
         live.set(\.gipOpen, !open.isEmpty)
         live.set(\.gipLinked, open.contains { $0.linked == true })
+        live.set(\.gipAsleep, !open.isEmpty && open.allSatisfy { $0.linked == false })
         live.set(\.gipBattery, open.first { $0.linked == true && $0.batteryType != 0 }?.batteryLevel)
         live.set(\.gipError, open.isEmpty ? gipStatus.values.compactMap(\.error).first : nil)
         if !open.isEmpty { prefs.addControllerDefaults() }
