@@ -73,6 +73,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 PressBadge.shared.pressed(Trigger(gip: .a), result: "Left click", mapped: true)
             }
         }
+        // `--args -demo YES -snapshot <folder>`: after a moment, draw each of the app's
+        // windows into <folder> as PNGs, then quit. The app draws itself, so this needs no
+        // Screen Recording permission (for docs and checking layouts).
+        if UserDefaults.standard.bool(forKey: "demo"), let folder = UserDefaults.standard.string(forKey: "snapshot") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + UserDefaults.standard.double(forKey: "snapshotDelay") + 2) {
+                Snapshot.windows(to: URL(fileURLWithPath: folder))
+                NSApp.terminate(nil)
+            }
+        }
         // A controller-mode dongle needs no Input Monitoring. Its session may not be open
         // yet at launch, so go by what's plugged in.
         let usb = live.usbProducts
@@ -158,6 +167,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             // Tall enough for the whole Overview without scrolling, but never taller than the screen.
             let visible = Screens.underPointer()?.visibleFrame.height ?? 900
             w.setContentSize(NSSize(width: 900, height: min(820, visible - 50)))
+            let tall = UserDefaults.standard.double(forKey: "snapshotHeight")   // -snapshotHeight: whole pages
+            if tall > 0 { w.setContentSize(NSSize(width: 900, height: tall)) }
             w.contentMinSize = NSSize(width: 760, height: 520)
             w.toolbarStyle = .unified
             settingsWindow = w
@@ -229,3 +240,19 @@ let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.accessory)
 app.run()
+
+
+/// Pictures of the app's own windows, drawn by the app (see -snapshot).
+enum Snapshot {
+    static func windows(to folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (i, w) in NSApp.windows.enumerated() where w.isVisible && w.frame.width > 20 {
+            guard let view = w.contentView?.superview ?? w.contentView,   // with the title bar
+                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let name = (w.title.isEmpty ? String(describing: type(of: w)) + "-\(i)" : w.title)
+                .replacingOccurrences(of: " ", with: "-")
+            try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
+        }
+    }
+}
