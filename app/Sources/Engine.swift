@@ -441,8 +441,23 @@ final class Engine {
             learn(trigger)
             return
         }
+        // Testing (Buttons → Try it): show what the press would do, and do nothing. A
+        // button held from before still lets go of what it was holding.
+        if live.testing {
+            if down {
+                let (result, mapped) = describe(trigger)
+                report(trigger, result, mapped: mapped)
+            } else if let out = activeOutputs.removeValue(forKey: trigger) {
+                if out.kind == .layer {
+                    if out.momentary { setLayer(returnLayer ?? 0); returnLayer = nil }
+                } else {
+                    post(out, down: false, now: now)
+                }
+            }
+            return
+        }
         if prefs.isModeButton(trigger) {
-            if down { report(trigger, "Mode button: switches layers", mapped: true) }
+            if down { report(trigger, describe(trigger).0, mapped: true) }
             if prefs.behavior == .hold {   // next layer only while held
                 if down { returnLayer = layerIndex; nextLayer() } else { setLayer(returnLayer ?? 0); returnLayer = nil }
             } else if down {
@@ -461,14 +476,8 @@ final class Engine {
             out = activeOutputs.removeValue(forKey: trigger)
         }
         if down {
-            if let out {
-                let target = prefs.layers.first { $0.id == out.layer }?.name ?? "a layer"
-                report(trigger, out.kind != .layer ? out.name : out.momentary ? "\(target) while held" : "Go to \(target)", mapped: true)
-            } else if trigger.page == 0x07 {
-                report(trigger, prefs.blockUnmapped ? "Not remapped, blocked" : "Not remapped, types \(trigger.name)", mapped: false)
-            } else {
-                report(trigger, "Not remapped", mapped: false)
-            }
+            let (result, mapped) = describe(trigger)
+            report(trigger, result, mapped: mapped)
         }
         guard let out else { return }
         if down { Stats.shared.add(.buttonPresses) }
@@ -482,6 +491,22 @@ final class Engine {
         } else {
             post(out, down: down, now: now)
         }
+    }
+
+    /// What a press does in the current layer, in words.
+    private func describe(_ trigger: Trigger) -> (String, Bool) {
+        if prefs.isModeButton(trigger) { return ("Mode button: switches layers", true) }
+        let id = layer.id
+        if let out = (prefs.remaps.first { $0.from == trigger && $0.layer == id }
+                      ?? prefs.remaps.first { $0.from == trigger && $0.layer == nil })?.to {
+            guard out.kind == .layer else { return (out.name, true) }
+            let target = prefs.layers.first { $0.id == out.layer }?.name ?? "a layer"
+            return (out.momentary ? "\(target) while held" : "Go to \(target)", true)
+        }
+        if trigger.page == 0x07 {
+            return (prefs.blockUnmapped ? "Not remapped, blocked" : "Not remapped, types \(trigger.name)", false)
+        }
+        return ("Not remapped", false)
     }
 
     private var pressCount = 0
@@ -896,7 +921,7 @@ final class Engine {
     /// Buttons this app handles when they come from the Proteus.
     private func claims(_ t: Trigger) -> Bool {
         guard devices > 0, manager != nil else { return false }
-        if t == prefs.trigger || prefs.remaps.contains(where: { $0.from == t }) || live.learning != nil { return true }
+        if t == prefs.trigger || prefs.remaps.contains(where: { $0.from == t }) || live.learning != nil || live.testing { return true }
         // "Block unmapped keys": every key the Proteus sends is ours, so nothing beeps.
         // Only while the Proteus is in use, so typing on the keyboard otherwise isn't delayed.
         return prefs.blockUnmapped && t.page == 0x07 && CACurrentMediaTime() - lastActivity < 2

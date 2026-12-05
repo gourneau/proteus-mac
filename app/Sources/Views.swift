@@ -84,6 +84,7 @@ func statusText(_ live: Live) -> (String, Color) {
     if !live.ready { return ("Needs setup", .orange) }
     if !live.connected { return ("Proteus not connected", .secondary) }
     if live.controllerAsleep { return ("Proteus asleep", .secondary) }
+    if live.testing { return ("Testing buttons", .orange) }
     let color: Color = live.action == .pointer ? .blue : live.action == .scroll ? .green : .purple
     return (live.layerName, color)
 }
@@ -803,8 +804,29 @@ struct ButtonsPane: View {
         Form {
             Section {
                 LivePress()
+                HStack(spacing: 12) {
+                    Text(live.testing
+                         ? "Testing: Proteus buttons only show what they'd do. Nothing clicks, types or switches layers."
+                         : "Test safely: buttons show what they'd do here, without doing it.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    if live.testing {
+                        Button("Stop Testing") { live.testing = false }
+                            .buttonStyle(.glassProminent).tint(.orange)
+                    } else {
+                        Button("Start Testing") { live.testing = true }
+                            .buttonStyle(.glass)
+                    }
+                }
             } header: {
-                Text("Try it")
+                HStack {
+                    Text("Try it")
+                    if live.testing {
+                        Label("Testing", systemImage: "flask.fill")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    }
+                }
             }
 
             Section {
@@ -851,6 +873,12 @@ struct ButtonsPane: View {
             }
         }
         .formStyle(.grouped)
+        // Testing only lasts while you're here: leaving the page, closing Settings or
+        // switching to another app turns it off, so the buttons are never left dead.
+        .onDisappear { live.testing = false }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            live.testing = false
+        }
         .onChange(of: prefs.layers) {   // the layer being shown was deleted
             if let scope, !prefs.layers.contains(where: { $0.id == scope }) { self.scope = nil }
         }

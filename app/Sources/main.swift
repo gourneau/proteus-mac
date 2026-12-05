@@ -114,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let status = !live.ready ? "Needs setup"
             : !live.connected ? "Proteus not connected"
             : live.controllerAsleep ? "Proteus asleep · press the power button"
+            : live.testing ? "Testing buttons · they only show what they'd do"
             : "Proteus connected" + (live.modeName.map { " · \($0)" } ?? "")
         menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
         menu.addItem(.separator())

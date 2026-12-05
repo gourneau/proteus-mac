@@ -353,6 +353,7 @@ final class Live: ObservableObject {
     @Published var gamepads: [GamepadInfo] = []   // other gamepads macOS knows about, in use or not
     @Published var held: Set<Trigger> = []        // Proteus (and gamepad) buttons down right now
     @Published var lastPress: LastPress?          // the latest press and what it did, for the Buttons page
+    @Published var testing = false                // Buttons → Try it: presses only show what they'd do
     @Published var tapOn = false
     @Published var pane = UserDefaults.standard.string(forKey: "startPane") ?? "overview"   // Settings page shown
     @Published var learning: UUID?       // which Detect button is waiting for a press
