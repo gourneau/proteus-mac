@@ -432,7 +432,7 @@ final class Engine {
         if down { p.down = now } else { p.up = now }
         presses[trigger] = p
         var held = live.held
-        if down { held.insert(trigger) } else { held.remove(trigger) }
+        if down { held.insert(trigger) } else { held.remove(trigger); PressBadge.shared.released(trigger) }
         live.set(\.held, held)
 
         if down, let learn = learner {
@@ -489,6 +489,7 @@ final class Engine {
     private func report(_ trigger: Trigger, _ result: String, mapped: Bool) {
         pressCount += 1
         live.set(\.lastPress, LastPress(trigger: trigger, result: result, mapped: mapped, seq: pressCount))
+        PressBadge.shared.pressed(trigger, result: result, mapped: mapped)
     }
 
     /// Hand the next Proteus button press to `done` (for Detect in Settings).

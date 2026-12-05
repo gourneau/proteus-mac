@@ -67,6 +67,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         RunLoop.main.add(daily, forMode: .common)
 
         if UserDefaults.standard.string(forKey: "startPane") != nil { showSettings() }
+        // `--args -demo YES -previewPress YES`: pop up a held press of A by the pointer (for screenshots).
+        if UserDefaults.standard.bool(forKey: "demo"), UserDefaults.standard.bool(forKey: "previewPress") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                PressBadge.shared.pressed(Trigger(gip: .a), result: "Left click", mapped: true)
+            }
+        }
         // A controller-mode dongle needs no Input Monitoring. Its session may not be open
         // yet at launch, so go by what's plugged in.
         let usb = live.usbProducts

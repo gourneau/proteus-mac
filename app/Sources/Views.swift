@@ -932,11 +932,19 @@ struct ButtonCap: View {
     let trigger: Trigger?
     var lit = false
     var waiting = false
+    var mono = false   // black and white, like the menu bar, instead of Xbox colours
 
     var body: some View {
         Group {
             if waiting {
                 cap(Text("Press a button…").foregroundStyle(.orange), dashed: true)
+            } else if mono, let t = trigger, t.isGIP, let b = GIPButton(rawValue: t.usage), b.faceColor != nil {
+                Text(b.name)
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(.fill.secondary))
+                    .overlay(Circle().strokeBorder(.primary.opacity(lit ? 0.8 : 0.35), lineWidth: lit ? 2 : 1))
             } else if let t = trigger, t.isGIP, let b = GIPButton(rawValue: t.usage), let color = b.faceColor {
                 Text(b.name)
                     .font(.system(size: 12, weight: .heavy, design: .rounded))
@@ -1336,6 +1344,21 @@ struct IndicatorPane: View {
                 Text("On screen")
             } footer: {
                 Text("The menu bar icon always shows the layer: a stick for pointer, arrows for scroll.")
+            }
+            Section {
+                Toggle("Show the button you press", isOn: $prefs.showPresses)
+                Toggle("Xbox colours for A, B, X and Y", isOn: $prefs.pressColors)
+                    .disabled(!prefs.showPresses && !prefs.training)
+                Toggle("Training mode: also show what each press does", isOn: $prefs.training)
+                HStack {
+                    Text("Try it")
+                    Spacer()
+                    Button("Preview") { PressBadge.shared.preview() }.buttonStyle(.glass)
+                }
+            } header: {
+                Text("Button presses")
+            } footer: {
+                Text("Each press pops up next to the pointer, where the scroll badge sits, so you can see which button you hit. Training mode adds what it did (Left click, Go to Scroll…), to help you learn your layout. Off: black and white, like the menu bar.")
             }
             Section {
                 Toggle("Play a sound when the layer changes", isOn: $prefs.sound)

@@ -73,6 +73,9 @@ final class Prefs: ObservableObject {
         "blockUnmapped": true,   // swallow Proteus keys that aren't remapped (no stray typing or beeps)
         "lockPointer": true,     // keep the pointer still in scroll and volume layers
         "pointerBadge": true,    // a small scroll badge next to the locked pointer
+        "showPresses": true,     // pop up the button you press next to the pointer
+        "pressColors": true,     // ...in Xbox colours (off: black and white, like the menu bar)
+        "training": false,       // ...and say what each press did, to learn your layout
         "badgeHidesOnMove": true,  // hide it while another mouse moves the pointer
         "badgeReturn": 1.0,
         "badgeWaitsForProteus": true,  // after another mouse moves, wait for Proteus input      // s the pointer must be still before the badge comes back
@@ -168,6 +171,9 @@ final class Prefs: ObservableObject {
     @Published var badgeWaitsForProteus: Bool { didSet { guard !loading else { return }; d.set(badgeWaitsForProteus, forKey: "badgeWaitsForProteus") } }
     @Published var badgeReturn: Double { didSet { guard !loading else { return }; d.set(badgeReturn, forKey: "badgeReturn") } }
     @Published var pointerBadge: Bool { didSet { guard !loading else { return }; d.set(pointerBadge, forKey: "pointerBadge") } }
+    @Published var showPresses: Bool { didSet { guard !loading else { return }; d.set(showPresses, forKey: "showPresses") } }
+    @Published var pressColors: Bool { didSet { guard !loading else { return }; d.set(pressColors, forKey: "pressColors") } }
+    @Published var training: Bool { didSet { guard !loading else { return }; d.set(training, forKey: "training") } }
     @Published var sound: Bool { didSet { guard !loading else { return }; d.set(sound, forKey: "sound") } }
     @Published var soundVolume: Double { didSet { guard !loading else { return }; d.set(soundVolume, forKey: "soundVolume") } }
 
@@ -176,7 +182,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; gipTrigger = .gipStickClick; gipPointerSpeed = 0; gipDeadZone = 0; gamepadUse = .ask; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; showPresses = true; pressColors = true; training = false; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
         load()
     }
 
@@ -236,6 +242,9 @@ final class Prefs: ObservableObject {
         glide = d.bool(forKey: "glide")
         glideLength = d.double(forKey: "glideLength")
         pointerBadge = d.bool(forKey: "pointerBadge")
+        showPresses = d.bool(forKey: "showPresses")
+        pressColors = d.bool(forKey: "pressColors")
+        training = d.bool(forKey: "training")
         badgeHidesOnMove = d.bool(forKey: "badgeHidesOnMove")
         badgeReturn = d.double(forKey: "badgeReturn")
         badgeWaitsForProteus = d.bool(forKey: "badgeWaitsForProteus")
