@@ -23,7 +23,7 @@ None of this comes from Byowave. It's unofficial and may change with any firmwar
 - V2 dongle, firmware 1.3.13
 - Mac on macOS 27
 
-> **Be careful.** Some of the commands below change saved settings, switch the controller's mode, or flash firmware. Proteus Mac only *sends* the read-only requests and the standard Xbox start-up messages. Anything marked persistent or dangerous here is documented so others can understand it, not as a suggestion to send it.
+> **Be careful.** Some of the commands below change saved settings, switch the controller's mode, or flash firmware. Proteus Mac only *sends* the read-only requests (`02 01`, `02 02`), the live light color command (`03 01`, only when the user picks a color), and the standard Xbox start-up messages. Anything marked persistent or dangerous here is documented so others can understand it, not as a suggestion to send it.
 
 ## 1. USB devices
 
@@ -45,7 +45,7 @@ Notes:
 
 The Proteus is a standard GIP controller. Linux lists it in `xpad.c` as `{ 0x366c, 0x0005, "ByoWave Proteus Controller", MAP_SHARE_BUTTON, XTYPE_XBOXONE, FLAG_DELAY_INIT }`. SDL3, when built with libusb, supports it too.
 
-### 2.1 USB set-up on macOS **[tested]**
+### 2.1 USB setup on macOS **[tested]**
 
 A normal app can do all of this, with no root access, no driver and no special entitlement, using `IOUSBHost.framework`:
 
@@ -157,7 +157,7 @@ In the tables below, byte positions count from the start of the body, after the 
 |---|---|---|
 | `02 01` | Request the config header. Reply: `02 02`. **[tested]** | read-only |
 | `02 02` | Request all config pages. Reply: one `02 03` per page. **[tested]** | read-only |
-| `03 01 R G B 01` | Set the light colour. The configurator's default is 22, 89, 106. **[tested]** over the cable: the blocks' light (the stick block's ring, for example) changes at once, while the power cube's ring stays blue, which seems to be its connection status. The header still reported the old colour afterwards, so it seems to be **live, not saved**. Whether the configurator saves it some other way is unknown. | live (apparently) |
+| `03 01 R G B 01` | Set the light color. The configurator's default is 22, 89, 106. **[tested]** over the cable: the blocks' light (the stick block's ring, for example) changes at once, while the power cube's ring stays blue, which seems to be its connection status. The header still reported the old color afterwards, so it seems to be **live, not saved**. Whether the configurator saves it some other way is unknown. | live (apparently) |
 | `07 00 id slot value` | Write one setting slot of one module: mappings, stick north angle, inversion, dead zones, gyro. **[code]** | persistent |
 | `07 01 id 00 role` | Power cube start-up role: 0 auto, 1 fixed primary, 2 fixed secondary. The configurator warns about this one. **[code]** | persistent, caution |
 | `07 01 id 01 b` | Function-layer button: 0 hold, 1 toggle. **[code]** | persistent |
@@ -180,7 +180,7 @@ Over the cable this describes the controller. Over the dongle it describes the d
 | Body byte | Field |
 |---|---|
 | 2, 3, 4 | Firmware major, minor, patch |
-| 5, 6, 7 | Current LED colour R, G, B |
+| 5, 6, 7 | Current LED color R, G, B |
 | 8 | Output mode: 0 = gamepad (GIP), 1 = HID. Other values mean older firmware with a different page layout |
 | 9 | Number of config pages that follow `02 02` |
 
@@ -266,7 +266,7 @@ The layout is a **tree**: every module names its parent and the face it sits on.
 | `02 01` | The configuration changed, for example a module was snapped on. Re-read the header and pages. **[code]** |
 | `02 02`, `02 03` | Header and pages, above. **[tested]** |
 | `05 …` | A live button or stick event while the configurator is attached. Byte 2 is the module ID, bytes 3–6 are X/Y as signed 16-bit big-endian numbers, and bytes 11–12 identify a button or trigger. **[code]** We haven't checked whether these arrive without the configurator. |
-| `07 …` | **Sent about once a second over the cable, unrequested.** Not parsed by the configurator. The bytes fit 30 (module ID, value) pairs for IDs 0–29. Module 0, the power cube, read 0x3D→0x3F (61→63) while charging, which looks like a **battery percentage** **[guess]**. The dongle didn't send these during a 5-second listen. |
+| `07 …` | **Sent about once a second over the cable, unrequested.** Not parsed by the configurator. The bytes fit 30 (module ID, value) pairs for IDs 0–29. Module 0, the power cube, read 0x3D→0x3F (61→63) while charging, which looks like a **battery percentage** **[guess]** (Proteus Mac displays this as the USB battery percentage in Settings → Controller). The dongle didn't send these during a 5-second listen. |
 | `0A 02`, `04 07 00` | Acknowledgements for macro chunks and firmware packets. **[code]** |
 
 ## 4. Two controllers, two dongles
@@ -281,8 +281,8 @@ The layout is a **tree**: every module names its parent and the face it sits on.
 
 ## 5. Things we don't know yet
 
-- Whether the `07` report really is the battery level, and whether the dongle relays it.
-- Whether the light colour survives a restart. The command changes the light, but the header keeps reporting the old colour.
+- Whether the `07` report really is the battery percentage across all firmware versions, and whether the dongle ever relays it.
+- Whether the light color survives a restart. The command changes the light, but the header keeps reporting the old color.
 - Whether the HID-mode dongle's data channel passes the light command on to the controller.
 - **Gamepad mode can't change the light.** The standard GIP LED command (`0A …`: off, bright, blink) had no visible effect on the Proteus. **[tested]**
 - What `FD 01` does, and what the module rotation values mean exactly.

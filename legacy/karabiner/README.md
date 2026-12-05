@@ -31,7 +31,7 @@ The stick's own response curve carries over, while macOS pointer acceleration do
 
 ## Undo
 
-Restore `~/.config/karabiner/karabiner.json.original-before-proteus` (your config before installing) or a `karabiner.json.bak-*` backup, or remove the `Proteus: ...` rules and device entries in Karabiner-Elements settings.
+Restore one of the timestamped `~/.config/karabiner/karabiner.json.bak-*` backups created by `install.sh`, or remove the `Proteus: ...` rules and device entries in Karabiner-Elements settings.
 
 ## Files
 

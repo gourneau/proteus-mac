@@ -36,9 +36,6 @@ Byowave sells a few kits. The full [Proteus Controller Kit](https://www.amazon.c
 
 ![The Builder's cubes with the d-pad and ABXY buttons, next to its 3D-printed hand rest](docs/builder-blocks.jpg)
 
-<!-- Add a photo of your own Proteus here:
-![My Proteus Builder](docs/my-proteus.jpg) -->
-
 Even the small details say "change me." Mine came with the [Neonpixels](https://link.amazon/B0fV9rfmP) set of snap-on pixel-art caps for the unused faces. It's a modest touch, and it tells you how to treat the device: make it yours.
 
 The Builder also ships with a 3D-printed hand rest. Some people criticize it for not being molded plastic, but to me that's part of the charm. Byowave prototyped the whole controller on 3D printers and [publishes 3D models](https://byowave.com/collections/3d-printed-parts) so you can print your own shells and stick caps, like the [Builder Shell](https://byowave.com/products/builder-shell-universal) that works in either hand. The community makes its own too, including this [pilot stick base](https://www.printables.com/model/1129428-pilot-stick-base-for-byowave-proteus-controller) that turns the controller into a flight stick. The hand rest in the box is a starting point, not the final word. I don't use mine at all. As for the controller itself, the cubes, stick, and buttons all feel solid and precise.
@@ -71,6 +68,8 @@ Byowave keeps sharpening the firmware, too. A recent update made input response 
 
 ## What mine does
 
+Here's my personal layout:
+
 | Button | Does |
 |---|---|
 | Stick | moves the pointer, or scrolls |
@@ -96,6 +95,8 @@ Proteus Mac works with the Proteus straight out of the box. It reads the default
 ![Layers in Proteus Mac](docs/settings-layers.png)
 
 The **Controller** page shows your battery: a rough level wirelessly in gamepad mode, or a percentage when plugged in over USB. While plugged in, it also reads your build straight from the controller, block by block, and lets you change the light color. The light can't be changed over the dongle, and the power cube's ring stays blue to show it's connected.
+
+It also works with other gamepads macOS supports — Xbox, PlayStation, Switch Pro, and the like, over USB or Bluetooth — as an optional extra. The first time one connects, Proteus Mac asks whether to use it, and you can flip it on or off anytime in **Settings → Controller** (with your same layers and remaps). So if you want to try the thumbstick-as-mouse idea with a controller already sitting in a drawer, you don't even need a Proteus to start.
 
 ![The Controller page in Proteus Mac, showing the build read from the controller](docs/settings-controller.png)
 
