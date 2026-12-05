@@ -17,10 +17,10 @@ prof = next((p for p in cfg["profiles"] if p.get("selected")), cfg["profiles"][0
 
 rules = prof.setdefault("complex_modifications", {}).setdefault("rules", [])
 rules[:] = [r for r in rules if not r.get("description", "").startswith("Proteus:")]
-rules += json.loads(open("karabiner/proteus-scroll-toggle.json").read().replace("$HOME", os.environ["HOME"]))["rules"]
+rules += json.loads(open("proteus-scroll-toggle.json").read().replace("$HOME", os.environ["HOME"]))["rules"]
 
 devs = prof.setdefault("devices", [])
-for d in json.load(open("karabiner/devices.json"))["devices"]:
+for d in json.load(open("devices.json"))["devices"]:
     devs[:] = [x for x in devs if x.get("identifiers") != d["identifiers"]] + [d]
 
 json.dump(cfg, open(path, "w"), indent=4, ensure_ascii=False)
