@@ -51,6 +51,7 @@ final class Gamepads {
     private var infos: [UInt64: GamepadInfo] = [:]
     private var nextID: UInt64 = 1 << 62   // well apart from the dongles' registry entry ids
     private var observers: [NSObjectProtocol] = []
+    private var skipped: Set<ObjectIdentifier> = []
 
     func start() {
         guard observers.isEmpty else { return }
@@ -62,7 +63,19 @@ final class Gamepads {
         observers.append(nc.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] n in
             if let c = n.object as? GCController { self?.disconnected(c) }
         })
+        GCController.startWirelessControllerDiscovery {}
         GCController.controllers().forEach(connected)
+        log?("watching for gamepads; \(GCController.controllers().count) connected now")
+    }
+
+    /// The connect notification doesn't always reach a background (menu bar) app, so
+    /// also look at the list now and then. Cheap; called every second.
+    func rescan() {
+        guard !observers.isEmpty else { return }
+        let now = GCController.controllers()
+        for c in now where ids[ObjectIdentifier(c)] == nil { connected(c) }
+        let present = Set(now.map(ObjectIdentifier.init))
+        for c in controllers.values where !present.contains(ObjectIdentifier(c)) { disconnected(c) }
     }
 
     /// Let go of every gamepad (on quit), releasing anything they held.
@@ -74,9 +87,13 @@ final class Gamepads {
 
     private func connected(_ c: GCController) {
         let key = ObjectIdentifier(c)
-        guard ids[key] == nil, let pad = c.extendedGamepad else { return }   // full-size gamepads only
         let name = c.vendorName ?? "Gamepad"
-        if name.localizedCaseInsensitiveContains("byowave") { return }   // the Proteus has its own path
+        guard ids[key] == nil, !skipped.contains(key) else { return }
+        guard let pad = c.extendedGamepad, !name.localizedCaseInsensitiveContains("byowave") else {
+            skipped.insert(key)   // not a full-size gamepad, or the Proteus (it has its own path)
+            log?("\(name) skipped (\(c.productCategory))")
+            return
+        }
         let id = nextID
         nextID += 1
         ids[key] = id

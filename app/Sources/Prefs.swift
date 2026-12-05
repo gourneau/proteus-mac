@@ -415,6 +415,8 @@ final class Live: ObservableObject {
     /// Controller mode knows for sure (the dongle's status packets); in HID mode it
     /// means nothing has been heard since the dongle was plugged in.
     var controllerAsleep: Bool {
+        // Another gamepad is in use: something is working, so don't look asleep.
+        if !gamepads.isEmpty && Prefs.shared.gamepadUse == .on { return false }
         if gipOpen && !hidConnected { return gipAsleep }
         if hidConnected && !gipOpen { return !heardInput }
         return false

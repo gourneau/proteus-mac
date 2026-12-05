@@ -198,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.setContentSize(NSSize(width: 900, height: min(820, visible - 50)))
             let tall = UserDefaults.standard.double(forKey: "snapshotHeight")   // -snapshotHeight: whole pages
             if tall > 0 { w.setContentSize(NSSize(width: 900, height: tall)) }
-            w.contentMinSize = NSSize(width: 760, height: 520)
+            w.contentMinSize = NSSize(width: 680, height: 480)   // as SettingsView's frame
             w.toolbarStyle = .unified
             settingsWindow = w
         }

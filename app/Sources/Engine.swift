@@ -22,6 +22,11 @@
 import AppKit
 import IOKit
 import IOKit.hid
+import os
+
+/// What the app is doing, for Console.app (subsystem com.gourneau.ProteusMac):
+/// `log stream --predicate 'subsystem == "com.gourneau.ProteusMac"'`.
+let appLog = Logger(subsystem: "com.gourneau.ProteusMac", category: "engine")
 
 let byowaveVendor = 0x366C
 let proteusHIDProduct = 0x0006
@@ -351,14 +356,14 @@ final class Engine {
     private func startGIP() {
         gip.onState = { [weak self] id, state in self?.gipInput(id, state) }
         gip.onStatus = { [weak self] id, status in self?.gipStatusChanged(id, status) }
-        gip.log = { NSLog("Proteus controller mode: %@", $0) }   // shows in Console.app
+        gip.log = { appLog.notice("Proteus controller mode: \($0, privacy: .public)") }
         gip.start()
         // Other gamepads: always shown, used only when allowed. Their input feeds the same
         // pipeline under ids of their own; they don't count as a Proteus dongle.
         pads.onState = { [weak self] id, state in self?.gipInput(id, state, proteus: false) }
         pads.onRelease = { [weak self] id in self?.padReleased(id) }
         pads.onList = { [weak self] list in self?.padsChanged(list) }
-        pads.log = { NSLog("Gamepad: %@", $0) }
+        pads.log = { appLog.notice("Gamepad: \($0, privacy: .public)") }
         pads.start()
         syncGamepads()
     }
@@ -369,6 +374,7 @@ final class Engine {
 
     /// Follow the setting (on, off, or ask). Called every refresh and when it changes.
     func syncGamepads() {
+        pads.rescan()
         let use = prefs.gamepadUse == .on
         guard pads.inUse != use else { return }
         pads.inUse = use

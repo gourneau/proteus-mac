@@ -79,8 +79,15 @@ struct SettingsView: View {
             // Pages only scroll up and down, and don't rubber-band when they fit.
             .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
         }
-        .frame(minWidth: 760, minHeight: 560)
-        .onChange(of: columns) { if columns != .all { columns = .all } }
+        .frame(minWidth: 680, minHeight: 480)   // the window's own minimum matches (main.swift)
+        // If the sidebar gets closed, open it again, but not in the middle of a resize
+        // (that fights the drag): once you let go.
+        .onChange(of: columns) {
+            if columns != .all, NSApp.keyWindow?.inLiveResize != true { columns = .all }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification)) { _ in
+            if columns != .all { columns = .all }
+        }
     }
 }
 
