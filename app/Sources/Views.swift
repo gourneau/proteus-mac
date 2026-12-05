@@ -51,12 +51,16 @@ struct SettingsView: View {
         Binding(get: { Pane(rawValue: live.pane) ?? .overview }, set: { live.pane = ($0 ?? .overview).rawValue })
     }
 
+    /// The page list always shows: no button hides it, and dragging it shut brings it back.
+    @State private var columns = NavigationSplitViewVisibility.all
+
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             List(Pane.allCases, selection: pane) { p in
                 Label(p.title, systemImage: p.symbol).tag(p)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
+            .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {
                 switch pane.wrappedValue ?? .overview {
@@ -76,6 +80,7 @@ struct SettingsView: View {
             .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
         }
         .frame(minWidth: 760, minHeight: 560)
+        .onChange(of: columns) { if columns != .all { columns = .all } }
     }
 }
 
