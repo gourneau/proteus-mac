@@ -693,7 +693,7 @@ final class Engine {
             if !previewing, aside || gipTilt <= prefs.gipDeadZone { updateTicker(); return }
         }
 
-        var speed = 0.0, boost = 1.0
+        var speed = 0.0, boost = 1.0, level = 0.0   // level: 0...1 of the curve, for the badge's ring
         var targetX = 0.0, targetY = 0.0   // scroll speed the stick asks for, px/s
         // An absolute stick rests a little off center, so it gets at least its own dead zone.
         let dz = min(useGIP ? max(prefs.deadZone, prefs.gipDeadZone) : prefs.deadZone, 0.9)
@@ -704,7 +704,8 @@ final class Engine {
                 let r = min(1, holdTime / max(0.1, prefs.boostRamp))
                 boost = 1 + (prefs.maxBoost - 1) * r * r * (3 - 2 * r)   // smoothstep
             }
-            speed = pow(t, prefs.curve) * prefs.topSpeed * boost
+            level = pow(t, prefs.curve)
+            speed = level * prefs.topSpeed * boost
 
             if action == .appSwitcher || action == .spaces {
                 step(nx: nx, ny: ny, tilt: t, boost: boost, now: now)
@@ -720,7 +721,9 @@ final class Engine {
                     let change = (ny < 0 ? 1 : -1) * (prefs.reverse ? -1 : 1) * rate * dt
                     Stats.shared.add(.volumeSeconds, dt)
                     if let level = SystemVolume.get(), SystemVolume.set(level + Float(change)) {
-                        HUD.shared.showLevel(SystemVolume.get() ?? level)
+                        let now = SystemVolume.get() ?? level
+                        HUD.shared.showLevel(now)
+                        PointerBadge.shared.level(Double(now), hot: false)
                     } else {
                         remV += change * 64   // fall back to 1/64 volume key steps
                         while abs(remV) >= 1 {
@@ -745,9 +748,14 @@ final class Engine {
         } else {
             holdTime = 0
             stepArmed = true; stepKey = nil
+            if action == .volume { PointerBadge.shared.level(0, hot: false) }
         }
 
         if action == .scroll {
+            // Which way you travel through the page (whatever Reverse says): down while
+            // the scroll is negative. Full ring at full tilt; orange once boost kicks in.
+            let dir = targetY != 0 && abs(targetY) >= abs(targetX) * 0.5 ? (targetY < 0 ? 1 : -1) : 0
+            PointerBadge.shared.level(level, hot: boost > 1.05, dir: dir)
             motion.smoothing = prefs.smoothing
             motion.style = prefs.scrollStyle
             motion.glide = prefs.glide

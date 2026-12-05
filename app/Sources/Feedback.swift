@@ -250,6 +250,9 @@ final class PointerBadge {
     private var shownAction: StickAction?
 
     private var badge: NSView?
+    private var icon: NSImageView?
+    private var ring: CAShapeLayer?, track: CAShapeLayer?
+    private var shown = (level: -1.0, hot: false, dir: 0)
     private let badgeSize: CGFloat = 22
     private let room: CGFloat = 34   // panel is a bit bigger than the badge, so the pop can overshoot
 
@@ -278,6 +281,8 @@ final class PointerBadge {
             glass.cornerRadius = badgeSize / 2
             let icon = NSImageView(image: NSImage(systemSymbolName: action == .volume ? "speaker.wave.2.fill" : "arrow.up.and.down",
                                                   accessibilityDescription: nil)!)
+            self.icon = icon
+            shown = (-1, false, 0)
             icon.symbolConfiguration = .init(pointSize: 10, weight: .bold)
             icon.contentTintColor = .labelColor
             icon.frame = glass.bounds
@@ -285,6 +290,7 @@ final class PointerBadge {
             glass.wantsLayer = true
             panel.contentView?.addSubview(glass)
             badge = glass
+            addRing(to: panel)
         }
         // Tucked against the pointer's tail, just below and right of its tip.
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
@@ -306,6 +312,49 @@ final class PointerBadge {
         a.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut),
                              CAMediaTimingFunction(name: .easeInEaseOut)]
         layer.add(a, forKey: "pop")
+    }
+
+    /// The speed ring: a faint track and an arc around the badge.
+    private func addRing(to panel: NSPanel) {
+        guard let host = panel.contentView else { return }
+        host.wantsLayer = true
+        ring?.removeFromSuperlayer(); track?.removeFromSuperlayer()
+        let path = CGMutablePath()   // from the top, clockwise
+        path.addArc(center: CGPoint(x: room / 2, y: room / 2), radius: badgeSize / 2 + 3.5,
+                    startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi, clockwise: true)
+        let t = CAShapeLayer(), r = CAShapeLayer()
+        for (layer, color) in [(t, NSColor.labelColor.withAlphaComponent(0.18)), (r, NSColor.controlAccentColor)] {
+            layer.path = path
+            layer.fillColor = nil
+            layer.strokeColor = color.cgColor
+            layer.lineWidth = 3
+            layer.lineCap = .round
+            layer.opacity = 0
+            host.layer?.addSublayer(layer)
+        }
+        r.strokeEnd = 0
+        track = t; ring = r
+    }
+
+    /// How fast you're scrolling, 0...1, whether the boost is on, and which way (-1 up,
+    /// 1 down, 0 still). Called every frame while the stick works; only redraws on change.
+    func level(_ value: Double, hot: Bool, dir: Int = 0) {
+        guard visible, let ring, let track else { return }
+        let v = max(0, min(1, value))
+        let on = Prefs.shared.badgeSpeed && v > 0.01
+        guard abs(v - shown.level) > 0.01 || hot != shown.hot || dir != shown.dir else { return }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(on ? 0.08 : 0.35)
+        ring.strokeEnd = on ? max(0.04, v) : 0
+        ring.opacity = on ? 1 : 0
+        track.opacity = on ? 1 : 0
+        if hot != shown.hot { ring.strokeColor = (hot ? NSColor.systemOrange : NSColor.controlAccentColor).cgColor }
+        CATransaction.commit()
+        if dir != shown.dir, shownAction == .scroll {
+            let name = dir < 0 ? "arrow.up" : dir > 0 ? "arrow.down" : "arrow.up.and.down"
+            icon?.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        }
+        shown = (v, hot, dir)
     }
 
     var visible: Bool { panel?.isVisible == true }

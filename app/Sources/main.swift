@@ -73,6 +73,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 PressBadge.shared.pressed(Trigger(gip: .a), result: "Left click", mapped: true)
             }
         }
+        // `--args -demo YES -previewScroll 0.7`: the scroll badge by the pointer, scrolling
+        // down at that much of full speed (over 0.9 shows boost).
+        let scrollPreview = UserDefaults.standard.double(forKey: "previewScroll")
+        if UserDefaults.standard.bool(forKey: "demo"), scrollPreview > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                PointerBadge.shared.show(at: CGEvent(source: nil)?.location ?? .zero, action: .scroll)
+                PointerBadge.shared.level(scrollPreview, hot: scrollPreview > 0.9, dir: 1)
+            }
+        }
         // `--args -demo YES -snapshot <folder>`: after a moment, draw each of the app's
         // windows into <folder> as PNGs, then quit. The app draws itself, so this needs no
         // Screen Recording permission (for docs and checking layouts).
