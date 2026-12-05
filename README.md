@@ -4,7 +4,7 @@ Use a Byowave Proteus controller (modular, snap-together blocks) as a one-handed
 
 I use the [Proteus Builder](https://link.amazon/B0fV9rfmP) (affiliate link).
 
-**[Proteus Mac](#quick-start-proteus-mac)** (formerly Proteus Scroll) is a free, open-source macOS menu bar app (macOS 26 Tahoe or later, Apple silicon and Intel, signed and notarized). No driver or system extension required.
+**[Proteus Mac](#quick-start-proteus-mac)** is a free, open-source macOS menu bar app (macOS 26 Tahoe or later, Apple silicon and Intel, signed and notarized). No driver or system extension required.
 
 I built Proteus Mac with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding agent.
 

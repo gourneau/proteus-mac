@@ -96,7 +96,7 @@ Proteus Mac works with the Proteus straight out of the box. It reads the default
 
 The **Controller** page shows your battery: a rough level wirelessly in gamepad mode, or a percentage when plugged in over USB. While plugged in, it also reads your build straight from the controller, block by block, and lets you change the light color. The light can't be changed over the dongle, and the power cube's ring stays blue to show it's connected.
 
-It also works with other gamepads macOS supports — Xbox, PlayStation, Switch Pro, and the like, over USB or Bluetooth — as an optional extra. The first time one connects, Proteus Mac asks whether to use it, and you can flip it on or off anytime in **Settings → Controller** (with your same layers and remaps). So if you want to try the thumbstick-as-mouse idea with a controller already sitting in a drawer, you don't even need a Proteus to start.
+As a bonus, it works with other gamepads too (Xbox, PlayStation, Switch Pro — whatever macOS supports over USB or Bluetooth). Turning it into a generic controller app wasn't the goal, but once Xbox mode was working for the Proteus, wiring up other controllers was a tiny addition. It asks before taking over, and you can toggle it anytime in **Settings → Controller**.
 
 ![The Controller page in Proteus Mac, showing the build read from the controller](docs/settings-controller.png)
 
