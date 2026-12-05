@@ -345,9 +345,13 @@ final class PointerBadge {
               || abs(dir.dx - shown.dir.dx) + abs(dir.dy - shown.dir.dy) > 0.1 else { return }
         CATransaction.begin()
         CATransaction.setAnimationDuration(on ? 0.12 : 0.4)
-        let color = hot ? NSColor.systemOrange : NSColor.controlAccentColor
-        glow.colors = [color.withAlphaComponent(0.25 + 0.75 * v).cgColor,
-                       color.withAlphaComponent(0.12 * v).cgColor,
+        // One quiet colour, like the menu bar: dark on a light screen, light on a dark one.
+        // Boost just deepens it a little.
+        var color = NSColor.black
+        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance { color = NSColor.labelColor.usingColorSpace(.sRGB) ?? .gray }
+        let depth = min(1, v * (hot ? 1.15 : 1))
+        glow.colors = [color.withAlphaComponent(0.15 + 0.55 * depth).cgColor,
+                       color.withAlphaComponent(0.08 * depth).cgColor,
                        color.withAlphaComponent(0).cgColor]
         glow.locations = [0, 0.45, 0.8]
         // Layer space has y up, so a downward move lights the bottom edge.

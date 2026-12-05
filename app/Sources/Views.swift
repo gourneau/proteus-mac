@@ -526,7 +526,7 @@ struct ScrollingPane: View {
                 Toggle("Show a scroll badge next to the pointer", isOn: $prefs.pointerBadge)
                 if prefs.pointerBadge {
                     Toggle("Glow with the scroll speed", isOn: $prefs.badgeSpeed)
-                        .help("The badge glows on the side you're scrolling toward, deeper the faster you go, and turns orange when the boost kicks in.")
+                        .help("The badge shades the side you're scrolling toward, deeper the faster you go.")
                     Toggle("Hide the badge while the pointer moves", isOn: $prefs.badgeHidesOnMove)
                     if prefs.badgeHidesOnMove {
                         Toggle("Wait for the Proteus before bringing it back", isOn: $prefs.badgeWaitsForProteus)
