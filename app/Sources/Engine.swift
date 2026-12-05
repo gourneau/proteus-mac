@@ -754,10 +754,13 @@ final class Engine {
         // A stick scrolling (or on volume) by its own setting, outside such a layer: show
         // the badge by the pointer while it works, and put it away soon after.
         if useGIP, !aside, act != action, act != .pointer, action == .pointer, prefs.pointerBadge {
-            if gipTilt > prefs.gipDeadZone, let here = CGEvent(source: nil)?.location {
+            let here = CGEvent(source: nil)?.location ?? jobBadgePoint
+            if gipTilt > prefs.gipDeadZone {   // scrolling: by the pointer, wherever it goes
                 jobBadgeAt = now; jobBadgePoint = here
                 PointerBadge.shared.show(at: here, action: act)
-            } else if jobBadgeAt > 0, now - jobBadgeAt > 0.8 {
+            } else if jobBadgeAt > 0, now - jobBadgeAt > 0.8
+                        || hypot(here.x - jobBadgePoint.x, here.y - jobBadgePoint.y) > badgeNudge {
+                // Done scrolling, or the pointer has moved off (the other stick, or a mouse).
                 jobBadgeAt = 0
                 PointerBadge.shared.hide()
             }
