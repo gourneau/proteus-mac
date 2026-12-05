@@ -141,6 +141,7 @@ final class Engine {
     // Controller (Xbox) mode: each dongle's last state, and the stick that's pushed furthest
     // (-1...1, y down, like the HID stick after normalising).
     private let gip = GIPController()
+    private let pads = Gamepads()             // other gamepads (Xbox, PlayStation...), as an extra
     private var gipStarted = false
     private var gipStates: [UInt64: GIPState] = [:]
     private var gipStatus: [UInt64: GIPStatus] = [:]
@@ -279,6 +280,11 @@ final class Engine {
         gip.onStatus = { [weak self] id, status in self?.gipStatusChanged(id, status) }
         gip.log = { NSLog("Proteus controller mode: %@", $0) }   // shows in Console.app
         gip.start()
+        // Other gamepads feed the same pipeline, under ids of their own.
+        pads.onState = { [weak self] id, state in self?.gipInput(id, state) }
+        pads.onStatus = { [weak self] id, status in self?.gipStatusChanged(id, status) }
+        pads.log = { NSLog("Gamepad: %@", $0) }
+        pads.start()
     }
 
     private func gipStatusChanged(_ id: UInt64, _ status: GIPStatus?) {
@@ -675,6 +681,7 @@ final class Engine {
     /// Let go of everything (on quit).
     func releaseAll() {
         gip.stop()   // and leave the dongle unconfigured, as we found it
+        pads.stop()
         releaseCommand()
         releasePointer()
         if warping { WarpSuppression.release(); warping = false }

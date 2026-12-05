@@ -1,14 +1,12 @@
 # Byowave Proteus on macOS
 
-Tools for using a Byowave Proteus controller (modular, snap-together blocks) as a one-handed mouse and keyboard on a Mac, with its dongle in HID mode or (Proteus Mac only) controller/Xbox mode. For the architecture behind both approaches, see [HOW-IT-WORKS.md](HOW-IT-WORKS.md). For the story behind the project, see [POST.md](POST.md). Building your own tools for the Proteus? [PROTOCOL.md](PROTOCOL.md) documents its USB devices, gamepad mode and the configurator's protocol.
+Tools for using a Byowave Proteus controller (modular, snap-together blocks) as a one-handed mouse and keyboard on a Mac, with its dongle in HID mode or (Proteus Mac only) controller/Xbox mode. For how it works, see [HOW-IT-WORKS.md](HOW-IT-WORKS.md). For the story behind the project, see [POST.md](POST.md). Building your own tools for the Proteus? [PROTOCOL.md](PROTOCOL.md) documents its USB devices, gamepad mode and the configurator's protocol.
 
 I use the [Proteus Builder](https://link.amazon/B0fV9rfmP) (affiliate link).
 
 The main thing here is **[Proteus Mac](#quick-start-proteus-mac)** (formerly Proteus Scroll), a free, open-source macOS menu bar app (macOS 26 Tahoe or later, Apple silicon and Intel, signed and notarized). No driver or system extension required.
 
 I built Proteus Mac with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding agent.
-
-This project started as a [Karabiner-Elements rule](#where-it-started-karabiner-elements), which is still here if you already use Karabiner and would rather not run custom software. Use one or the other, not both: Karabiner takes over the Proteus, so the app can't see it.
 
 ## Quick start: Proteus Mac
 
@@ -56,6 +54,10 @@ flowchart LR
 
 With the dongle in controller (Xbox) mode (`366c:0005`), Proteus Mac talks to it directly over USB with Apple's `IOUSBHost` framework: no driver, no system extension, and nothing to change in Byowave's configurator. It sends only the standard Xbox start-up packets (power on, LED, authentication done, acknowledgements). The stick moves the pointer in pointer layers (speed and dead zone under Settings → Scrolling) and scrolls, changes volume or switches apps and Spaces in the other layers. The left stick click (L3) switches layers, and the buttons start out as A = left click, B = right click, D-pad = arrow keys and Menu = Return, all editable in Settings → Buttons. While Proteus Mac runs it has the dongle to itself; when it quits, the dongle goes back the way it was. HID mode keeps working as before, and both can be plugged in at once. See [HOW-IT-WORKS.md](HOW-IT-WORKS.md#controller-xbox-mode).
 
+### Other gamepads
+
+The Proteus is what Proteus Mac is built for, and nothing about it changes. As an extra, other gamepads that macOS supports itself (Xbox Wireless, Series X|S and Elite controllers, PlayStation DualShock 4 and DualSense, Switch Pro and others, over USB or Bluetooth) work the same way as the Proteus in controller mode: same layers, same remaps, left stick click to switch layers, A and B to click. On a PlayStation controller, Cross is A and Circle is B. They come in through Apple's GameController framework, so they also keep working in games. If that gets in the way while you play, turn them off with `defaults write com.gourneau.ProteusMac otherGamepads -bool false` and relaunch the app. There's no setting in the app for it.
+
 ### Build from source
 
 The Swift source lives in [`app/Sources`](app/).
@@ -65,47 +67,11 @@ app/build.sh            # ad-hoc local build
 app/build.sh --release  # Developer ID sign and notarize
 ```
 
-## Where it started: Karabiner-Elements
-
-Before Proteus Mac existed, this was a [Karabiner-Elements](https://karabiner-elements.pqrs.org/) rule. It does less (a pointer/scroll toggle and four button remaps, no layers or analog scrolling), but if you already use Karabiner and would rather not run custom software, it works well. ([Aurora Glass](https://auroraglass.app) is optional.) Use it *or* Proteus Mac, not both: Karabiner grabs the Proteus exclusively, so the app can't see it.
-
-### Install
-
-```bash
-./install.sh   # backs up karabiner.json, then merges the rules and device settings
-```
-
-In the [Proteus web app](https://proteusapp.byowave.com/proteus) (connected by the **charger cable**), switch to **HID** mode, set the stick to **mouse**, and map these buttons:
-
-| Proteus sends | Becomes |
-|---|---|
-| Backspace | Toggle pointer / scroll |
-| X | Left click (hold to drag) |
-| Y | Right click |
-| Space | Mouse button 5 (starts my speech-to-text app) |
-| Down arrow | Enter |
-
-### Tuning
-
-In `karabiner/proteus-scroll-toggle.json`, the `mouse_motion_to_scroll` manipulator's `options` block accepts:
-
-- `"speed_multiplier": 2.0` (or `0.5`) — scales scroll speed for the Proteus only.
-- `"momentum_scroll_enabled": true` — adds scroll glide (disabled by default).
-
-The stick's own response curve carries over, while macOS pointer acceleration doesn't; scrolling uses macOS scroll acceleration instead.
-
-### Undo
-
-Restore `~/.config/karabiner/karabiner.json.original-before-proteus` (your config before installing) or a `karabiner.json.bak-*` backup, or remove the `Proteus: ...` rules and device entries in Karabiner-Elements settings.
-
 ## Files
 
 | File | What it is |
 |---|---|
 | `app/` | Proteus Mac menu bar app (Swift). Sources live in `app/Sources/`; build with `app/build.sh` (or `app/build.sh --release` to sign and notarize). |
-| `karabiner/proteus-scroll-toggle.json` | Two Karabiner rules scoped to the Proteus (vendor `13932`, product `6`). Backspace flips `proteus_scroll_mode`, enabling `mouse_motion_to_scroll` and running `aurora say ... --visor --for 1`. The second rule maps X, Y, Space, and Down arrow to clicks and Enter. |
-| `karabiner/devices.json` | Tells Karabiner to modify the Proteus and **ignore** the built-in keyboard, three external keyboards, and the Touch Bar's virtual keyboard so macOS keeps applying their Modifier Keys settings (Karabiner overrides those for any keyboard it grabs). Find your keyboard IDs with `defaults -currentHost read -g \| grep modifiermapping`. |
-| `install.sh` | Backs up `karabiner.json` and merges the Karabiner rules and device settings into the selected profile. |
 
 ## Notes
 
@@ -126,3 +92,7 @@ Controller (Xbox) mode follows the GIP protocol as implemented in Linux's [`xpad
 ## License
 
 [Apache License 2.0](LICENSE). You can use, modify, and share this code in free or paid projects. The one requirement is to keep the credit: if you distribute the app or something built from this code, include the [NOTICE](NOTICE) file, which credits Joshua Gourneau and links back to this repository.
+
+---
+
+<sub>Where it started: before Proteus Mac, this was a [Karabiner-Elements rule](legacy/karabiner/), kept for anyone who'd rather not run a custom app. It isn't maintained. If you use it, don't run both: Karabiner takes over the Proteus, so Proteus Mac can't see it.</sub>

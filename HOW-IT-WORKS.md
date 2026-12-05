@@ -1,12 +1,10 @@
 # How it works
 
-Both options in this repository can use the Proteus controller's **HID mode**, and Proteus Mac also reads the dongle directly in **controller (Xbox) mode** (see [Controller (Xbox) mode](#controller-xbox-mode) below). In HID mode, the USB dongle (`366c:0006`, vendor `0x366c` / `13932`, product `0x0006` / `6`) presents itself to macOS as a standard USB keyboard and mouse: the stick sends mouse motion and the buttons send the keystrokes saved on the controller.
+Proteus Mac can use the Proteus controller's **HID mode**, and Proteus Mac also reads the dongle directly in **controller (Xbox) mode** (see [Controller (Xbox) mode](#controller-xbox-mode) below). In HID mode, the USB dongle (`366c:0006`, vendor `0x366c` / `13932`, product `0x0006` / `6`) presents itself to macOS as a standard USB keyboard and mouse: the stick sends mouse motion and the buttons send the keystrokes saved on the controller.
 
 Mappings live on the controller itself and are edited in the [Proteus web app](https://proteusapp.byowave.com/proteus) over the **charger cable** (`366c:0002`), because Chrome's WebHID hides keyboard and mouse devices when the dongle is in HID mode.
 
-Use either **Proteus Mac** or **Karabiner-Elements**, not both. Karabiner takes exclusive control of the Proteus dongle, so Proteus Mac can't read it while Karabiner is managing the device.
-
-## Option 1: Proteus Mac (menu bar app)
+## Proteus Mac (menu bar app)
 
 Proteus Mac needs no driver or system extension. It combines two standard macOS permissions — **Input Monitoring** and **Accessibility** — to tell the Proteus apart from your regular keyboard and mouse, rewrite its events, and drive smooth analog scrolling, volume control, app switching, and Spaces. It lives in the menu bar and shows up in ⌘Tab and the Dock while a window is open.
 
@@ -72,38 +70,10 @@ When the dongle is set to Byowave's Xbox output it shows up as `366c:0005`: an X
 
 Both kinds of dongle can be plugged in at once; each works its own way. Linux's `xpad.c` and SDL's `SDL_hidapi_xboxone.c` (both of which list the Proteus as an Xbox One controller) were the references for the protocol; Proteus Mac's code is its own.
 
-## Option 2: Karabiner-Elements rule
+## Other gamepads
 
-```mermaid
-flowchart LR
-    C["Proteus controller"] -->|"radio"| D["USB dongle<br/>HID mode (366c:0006)"]
-    D -->|"keyboard + mouse events"| K["Karabiner-Elements<br/>(Proteus only)"]
-    K -->|"pointer, scroll, clicks, Enter"| A["Your apps"]
-    K -->|"aurora say --visor"| G["Aurora Glass"]
-    CH["Charger cable<br/>(366c:0002)"] -.->|"configure only"| W["Proteus web app"]
-    W -.->|"mapping saved on controller"| C
-```
+`Gamepads.swift` adds other gamepads as an extra, without touching the Proteus's paths. Apple's GameController framework already drives Xbox, PlayStation, Switch Pro and MFi controllers, over USB or Bluetooth (Apple's `XboxGamepad.dext` claims wired Microsoft controllers, which is also why the Proteus, a non-Microsoft GIP device, gets no driver). With `GCController.shouldMonitorBackgroundEvents` on, each controller's extended gamepad is turned into the same `GIPState` the Proteus's controller mode produces, under an id of its own, and goes through the same pipeline: buttons on the `0xFF47` page, either stick, the same dead zone and pointer speed. The Proteus never appears there (macOS has no driver for it in controller mode, and in HID mode it's a keyboard and mouse), so it isn't read twice. On by default; `defaults write com.gourneau.ProteusMac otherGamepads -bool false` turns it off.
 
-1. **The dongle acts as a keyboard and mouse.** In HID mode, the stick sends mouse movement and the buttons send the keys mapped in the Proteus web app.
-2. **Karabiner grabs only the Proteus.** `karabiner/proteus-scroll-toggle.json` filters rules with `device_if` (`vendor_id: 13932`, `product_id: 6`), and `karabiner/devices.json` ignores your other keyboards so macOS keeps applying their Modifier Keys settings. Karabiner reads the dongle's events, rewrites them, and replays them through its virtual keyboard and mouse.
-3. **Backspace toggles scroll mode.** `delete_or_backspace` is swallowed (nothing gets deleted) and flips the `proteus_scroll_mode` variable. While it's `true`, `mouse_motion_to_scroll` (`momentum_scroll_enabled: false` by default) converts stick movement into scroll-wheel events; while it's `false`, movement passes through as pointer motion.
-4. **Buttons become clicks and keys.** A second rule maps `x` to left click (`pointing_button: "button1"`, so holding X drags), `y` to right click (`button2`), `spacebar` to mouse button 5 (`button5`), and `down_arrow` to Enter (`return_or_enter`).
-5. **Each toggle flashes the new mode.** Switching modes runs `"$HOME/.local/bin/aurora" say '↕ SCROLL' --visor --for 1` or `MOUSE`. It takes about 10 ms, so even quick toggles arrive in order.
+---
 
-```mermaid
-sequenceDiagram
-    actor You
-    participant K as Karabiner-Elements
-    participant A as Aurora Glass
-    participant App as Your app
-    You->>K: Backspace (from Proteus)
-    Note over K: proteus_scroll_mode = true
-    K->>A: aurora say '↕ SCROLL' --visor --for 1
-    You->>K: Move stick
-    K->>App: Scroll wheel events
-    You->>K: Backspace (from Proteus)
-    Note over K: proteus_scroll_mode = false
-    K->>A: aurora say MOUSE --visor --for 1
-    You->>K: Move stick
-    K->>App: Pointer movement
-```
+<sub>Where it started: a [Karabiner-Elements rule](legacy/karabiner/), kept for reference and described there. Don't run it alongside Proteus Mac: Karabiner takes exclusive control of the Proteus dongle, so the app can't read it.</sub>
