@@ -76,6 +76,8 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle((pane.wrappedValue ?? .overview).title)
+            // Pages scroll under a solid bar, so their text never runs into the title.
+            .scrollEdgeEffectStyle(.hard, for: .top)
             // Pages only scroll up and down, and don't rubber-band when they fit.
             .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
         }
@@ -1699,6 +1701,7 @@ struct SetupView: View {
         .animation(.smooth, value: live.ready)
         .animation(.smooth, value: live.connected)
         .animation(.smooth, value: page)
+        .scrollEdgeEffectStyle(.hard, for: .top)   // text scrolls under a solid bar, not into the title
         .onChange(of: live.permissionLost) { if live.permissionLost { page = 0 } }
     }
 
