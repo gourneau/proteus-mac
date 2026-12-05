@@ -211,6 +211,7 @@ final class Engine {
     private var gipAct: StickAction?          // what that stick does, if it has its own job (nil: the layer's)
     private var gipPX = 0.0, gipPY = 0.0, gipPTilt = 0.0   // a stick set to always move the pointer
     private var gipPushed = -100.0            // last time the stick was past the dead zone
+    private var jobBadgeAt = 0.0              // last time a stick's own scrolling showed the badge (0: hidden)
     private var pointerRem = CGPoint.zero     // sub-pixel pointer motion carried to the next frame
     private let gipPointerCurve = 2.0         // fine control near the center, fast at the edge
 
@@ -742,6 +743,17 @@ final class Engine {
         if useGIP, max(gipTilt, gipPTilt) > prefs.gipDeadZone { gipPushed = now }
         // The stick set to always move the pointer.
         if useGIP, !aside, gipPTilt > prefs.gipDeadZone { movePointer(gipPX, gipPY, dt: dt) }
+        // A stick scrolling (or on volume) by its own setting, outside such a layer: show
+        // the badge by the pointer while it works, and put it away soon after.
+        if useGIP, !aside, act != action, act != .pointer, action == .pointer, prefs.pointerBadge {
+            if gipTilt > prefs.gipDeadZone, let here = CGEvent(source: nil)?.location {
+                jobBadgeAt = now
+                PointerBadge.shared.show(at: here, action: act)
+            } else if jobBadgeAt > 0, now - jobBadgeAt > 0.8 {
+                jobBadgeAt = 0
+                PointerBadge.shared.hide()
+            }
+        }
         let tilt = (nx * nx + ny * ny).squareRoot()
         if tilt > 1 { nx /= tilt; ny /= tilt }
         if act == .pointer {
