@@ -133,6 +133,14 @@ final class Prefs: ObservableObject {
     @Published var remaps: [Remap] {
         didSet { guard !loading else { return }; if let data = try? JSONEncoder().encode(remaps) { d.set(data, forKey: "remaps") } }
     }
+    /// Apps (bundle ids) where Proteus Mac stands aside while they're in front.
+    @Published var offApps: [String] {
+        didSet {
+            guard !loading else { return }
+            if let data = try? JSONEncoder().encode(offApps) { d.set(data, forKey: "offApps") }
+            Engine.shared.appChanged()
+        }
+    }
     @Published var behavior: ButtonBehavior { didSet { guard !loading else { return }; d.set(behavior.rawValue, forKey: "behavior") } }
     @Published var topSpeed: Double { didSet { guard !loading else { return }; d.set(topSpeed, forKey: "topSpeed") } }
     @Published var curve: Double { didSet { guard !loading else { return }; d.set(curve, forKey: "curve") } }
@@ -179,7 +187,7 @@ final class Prefs: ObservableObject {
 
     private init() {
         d.register(defaults: Self.factory)
-        trigger = .backspace; gipTrigger = .gipStickClick; gipPointerSpeed = 0; gipDeadZone = 0; gamepadUse = .ask; remaps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
+        trigger = .backspace; gipTrigger = .gipStickClick; gipPointerSpeed = 0; gipDeadZone = 0; gamepadUse = .ask; remaps = []; offApps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
         soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; showPresses = true; pressColors = true; training = false; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
@@ -217,6 +225,7 @@ final class Prefs: ObservableObject {
                       Remap(from: Trigger(page: 7, usage: 0x1C), to: Output(kind: .key, key: 0x07, command: true, control: true)),
                       Remap(from: Trigger(page: 7, usage: 0x2C), to: Output(kind: .action, system: .missionControl))]
         }
+        offApps = d.data(forKey: "offApps").flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
         behavior = ButtonBehavior(rawValue: d.string(forKey: "behavior") ?? "") ?? .toggle
         indicator = Indicator(rawValue: d.string(forKey: "indicator") ?? "") ?? .iconOnly
         hudPlace = HUDPlace(rawValue: d.string(forKey: "hudPlace") ?? "") ?? .pointer
@@ -269,7 +278,7 @@ final class Prefs: ObservableObject {
     /// Everything back to how a fresh install starts: settings, layers, remaps,
     /// the switch button and the learned stick range.
     func resetToFactory() {
-        let all = Array(Self.factory.keys) + ["layers", "remaps", "triggerChosen", "toggleKey", "stickAction",
+        let all = Array(Self.factory.keys) + ["layers", "remaps", "offApps", "triggerChosen", "toggleKey", "stickAction",
                                               "soundScroll", "soundPointer", "trackpadStyle", "aurora", "reverse",
                                               "gipDefaultsAdded"]
         for key in all { d.removeObject(forKey: key) }
@@ -286,7 +295,8 @@ final class Prefs: ObservableObject {
             if let value = d.object(forKey: key) { settings[key] = value }
         }
         var file: [String: Any] = ["app": "Proteus Mac", "format": 1, "settings": settings]
-        for (key, value) in [("layers", try? JSONEncoder().encode(layers)), ("remaps", try? JSONEncoder().encode(remaps))] {
+        for (key, value) in [("layers", try? JSONEncoder().encode(layers)), ("remaps", try? JSONEncoder().encode(remaps)),
+                             ("offApps", try? JSONEncoder().encode(offApps))] {
             if let value, let json = try? JSONSerialization.jsonObject(with: value) { file[key] = json }
         }
         return try? JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys])
@@ -305,10 +315,11 @@ final class Prefs: ObservableObject {
                 }
             }
         }
-        for key in ["layers", "remaps"] {
+        for key in ["layers", "remaps", "offApps"] {
             if let json = file[key], let raw = try? JSONSerialization.data(withJSONObject: json) {
                 let valid = key == "layers" ? (try? JSONDecoder().decode([Layer].self, from: raw)).map { !$0.isEmpty } ?? false
-                                            : (try? JSONDecoder().decode([Remap].self, from: raw)) != nil
+                          : key == "offApps" ? (try? JSONDecoder().decode([String].self, from: raw)) != nil
+                                             : (try? JSONDecoder().decode([Remap].self, from: raw)) != nil
                 if valid { d.set(raw, forKey: key) }
             }
         }
@@ -354,6 +365,10 @@ final class Live: ObservableObject {
     @Published var held: Set<Trigger> = []        // Proteus (and gamepad) buttons down right now
     @Published var lastPress: LastPress?          // the latest press and what it did, for the Buttons page
     @Published var testing = false                // Buttons → Try it: presses only show what they'd do
+    @Published var testingApp: String?            // ...as if this app were in front (the Buttons page's app filter)
+    @Published var frontApp: String?              // bundle id of the app in front
+    @Published var lastApp: String?               // ...and of the last one that wasn't Proteus Mac
+    @Published var standingAside: String?         // the app in front is in "Turn off in these apps": its id
     @Published var tapOn = false
     @Published var pane = UserDefaults.standard.string(forKey: "startPane") ?? "overview"   // Settings page shown
     @Published var learning: UUID?       // which Detect button is waiting for a press

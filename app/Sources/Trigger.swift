@@ -161,6 +161,7 @@ struct Remap: Codable, Identifiable, Equatable {
     var from: Trigger?
     var to = Output()
     var layer: UUID?    // nil = every layer; a layer's own remap wins over an every-layer one
+    var app: String?    // bundle id; nil = every app; an app's own remap wins over all of the above
 
     /// A Mac starting point for controller (Xbox) mode, where nothing is mapped by
     /// Byowave's configurator: A clicks, B right-clicks, the D-pad is the arrow keys and

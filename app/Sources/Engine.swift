@@ -59,7 +59,61 @@ final class Engine {
         let layers = prefs.layers
         return layers.isEmpty ? Layer(name: "Pointer", stick: .pointer) : layers[min(layerIndex, layers.count - 1)]
     }
-    var action: StickAction { layer.stick }
+    /// What the stick does right now: the layer's, or nothing special while standing aside.
+    var action: StickAction { aside ? .pointer : layer.stick }
+
+    // MARK: Apps
+
+    /// The app in front is in "Turn off in these apps": buttons, stick and badges leave it alone.
+    private(set) var aside = false
+    private var appObserver: NSObjectProtocol?
+
+    /// Follow the app in front. No permission needed.
+    private func watchApps() {
+        guard appObserver == nil else { return }
+        appObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.frontChanged(app?.bundleIdentifier)
+        }
+        frontChanged(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+    }
+
+    private func frontChanged(_ id: String?) {
+        live.set(\.frontApp, id)
+        if let id, id != Bundle.main.bundleIdentifier { live.set(\.lastApp, id) }
+        appChanged()
+    }
+
+    /// Stand aside, or come back, after the app in front or the list changed.
+    func appChanged() {
+        let off = live.frontApp.map { prefs.offApps.contains($0) } ?? false
+        live.set(\.standingAside, off ? live.frontApp : nil)
+        guard off != aside else { return }
+        aside = off
+        if off {   // let go of anything held, so nothing stays down in the app
+            for (trigger, _) in activeOutputs { finishHeld(trigger, now: CACurrentMediaTime()) }
+            releaseCommand()
+            motion.stop()
+        }
+        holdTime = 0; remX = 0; remY = 0; remV = 0
+        anchor = CGEvent(source: nil)?.location ?? anchor; anchorGuessed = false
+        updateFreeze()
+        updateBadge()
+        updateTicker()
+    }
+
+    /// The remap for a button: the most specific one wins (this app and layer, this app,
+    /// this layer, then everywhere).
+    private func remap(_ trigger: Trigger, app: String?) -> Output? {
+        let id = layer.id
+        var best: (score: Int, out: Output)?
+        for r in prefs.remaps where r.from == trigger && (r.layer == nil || r.layer == id) && (r.app == nil || r.app == app) {
+            let score = (r.app != nil ? 2 : 0) + (r.layer != nil ? 1 : 0)
+            if best == nil || score > best!.score { best = (score, r.to) }
+        }
+        return best?.out
+    }
 
     func setLayer(_ index: Int) {
         let count = max(1, prefs.layers.count)
@@ -69,7 +123,7 @@ final class Engine {
         Stats.shared.add(.layerSwitches)
         releaseCommand()
         holdTime = 0; remX = 0; remY = 0; remV = 0
-        live.set(\.layerIndex, i); live.set(\.action, action); live.set(\.layerName, layer.name)
+        live.set(\.layerIndex, i); live.set(\.action, layer.stick); live.set(\.layerName, layer.name)
         if action != .pointer {
             anchor = CGEvent(source: nil)?.location ?? .zero; anchorGuessed = false
         }
@@ -94,7 +148,7 @@ final class Engine {
     /// Keep the live state right after layers are edited in Settings.
     func layersEdited() {
         if layerIndex >= prefs.layers.count { setLayer(0) }
-        live.set(\.action, action); live.set(\.layerName, layer.name)
+        live.set(\.action, layer.stick); live.set(\.layerName, layer.name)
         updateTicker()
     }
     /// True while the settings window is open, so the live preview moves in pointer mode too.
@@ -186,6 +240,7 @@ final class Engine {
         if !gipStarted {   // neither needs a permission
             gipStarted = true
             startGIP()
+            watchApps()
             ProteusCable.shared.onChange = { [weak self] info in self?.live.set(\.cable, info) }
             ProteusCable.shared.start()
         }
@@ -386,7 +441,7 @@ final class Engine {
         }
         if best.tilt > 1 { best = (best.x / best.tilt, best.y / best.tilt, 1) }
         (gipX, gipY, gipTilt) = best
-        if gipTilt > prefs.gipDeadZone {
+        if gipTilt > prefs.gipDeadZone, !aside {
             gipPushed = now
             updateTicker()   // pointer layers only tick while the stick is pushed
         }
@@ -445,19 +500,20 @@ final class Engine {
         // button held from before still lets go of what it was holding.
         if live.testing {
             if down {
-                let (result, mapped) = describe(trigger)
+                let (result, mapped) = describe(trigger, app: live.testingApp ?? live.frontApp)
                 report(trigger, result, mapped: mapped)
-            } else if let out = activeOutputs.removeValue(forKey: trigger) {
-                if out.kind == .layer {
-                    if out.momentary { setLayer(returnLayer ?? 0); returnLayer = nil }
-                } else {
-                    post(out, down: false, now: now)
-                }
+            } else {
+                finishHeld(trigger, now: now)
             }
             return
         }
+        // An app in "Turn off in these apps" is in front: leave its buttons alone.
+        if aside {
+            if !down { finishHeld(trigger, now: now) }
+            return
+        }
         if prefs.isModeButton(trigger) {
-            if down { report(trigger, describe(trigger).0, mapped: true) }
+            if down { report(trigger, describe(trigger, app: live.frontApp).0, mapped: true) }
             if prefs.behavior == .hold {   // next layer only while held
                 if down { returnLayer = layerIndex; nextLayer() } else { setLayer(returnLayer ?? 0); returnLayer = nil }
             } else if down {
@@ -468,15 +524,13 @@ final class Engine {
         // Release does whatever the press did, even if the layer changed in between.
         let out: Output?
         if down {
-            let id = layer.id
-            out = (prefs.remaps.first { $0.from == trigger && $0.layer == id }
-                   ?? prefs.remaps.first { $0.from == trigger && $0.layer == nil })?.to
+            out = remap(trigger, app: live.frontApp)
             activeOutputs[trigger] = out
         } else {
             out = activeOutputs.removeValue(forKey: trigger)
         }
         if down {
-            let (result, mapped) = describe(trigger)
+            let (result, mapped) = describe(trigger, app: live.frontApp)
             report(trigger, result, mapped: mapped)
         }
         guard let out else { return }
@@ -494,11 +548,9 @@ final class Engine {
     }
 
     /// What a press does in the current layer, in words.
-    private func describe(_ trigger: Trigger) -> (String, Bool) {
+    private func describe(_ trigger: Trigger, app: String?) -> (String, Bool) {
         if prefs.isModeButton(trigger) { return ("Mode button: switches layers", true) }
-        let id = layer.id
-        if let out = (prefs.remaps.first { $0.from == trigger && $0.layer == id }
-                      ?? prefs.remaps.first { $0.from == trigger && $0.layer == nil })?.to {
+        if let out = remap(trigger, app: app) {
             guard out.kind == .layer else { return (out.name, true) }
             let target = prefs.layers.first { $0.id == out.layer }?.name ?? "a layer"
             return (out.momentary ? "\(target) while held" : "Go to \(target)", true)
@@ -511,6 +563,16 @@ final class Engine {
 
     private var pressCount = 0
     /// Show a press and what it did on the Buttons page.
+    /// A button let go: undo whatever its press did, even if the layer or app changed since.
+    private func finishHeld(_ trigger: Trigger, now: Double) {
+        guard let out = activeOutputs.removeValue(forKey: trigger) else { return }
+        if out.kind == .layer {
+            if out.momentary { setLayer(returnLayer ?? 0); returnLayer = nil }
+        } else {
+            post(out, down: false, now: now)
+        }
+    }
+
     private func report(_ trigger: Trigger, _ result: String, mapped: Bool) {
         pressCount += 1
         live.set(\.lastPress, LastPress(trigger: trigger, result: result, mapped: mapped, seq: pressCount))
@@ -584,7 +646,7 @@ final class Engine {
 
     private func updateTicker() {
         if action != .scroll { motion.stop() }
-        if action != .pointer || previewing || gipTilt > prefs.gipDeadZone {
+        if action != .pointer || previewing || (!aside && gipTilt > prefs.gipDeadZone) {
             guard !clock.running else { return }
             lastTick = CACurrentMediaTime()
             clock.start()
@@ -626,9 +688,9 @@ final class Engine {
         let tilt = (nx * nx + ny * ny).squareRoot()
         if tilt > 1 { nx /= tilt; ny /= tilt }
         if action == .pointer {
-            if useGIP { movePointer(nx, ny, dt: dt) }
+            if useGIP, !aside { movePointer(nx, ny, dt: dt) }
             // Nothing left to do in a pointer layer once the stick is centered.
-            if !previewing, gipTilt <= prefs.gipDeadZone { updateTicker(); return }
+            if !previewing, aside || gipTilt <= prefs.gipDeadZone { updateTicker(); return }
         }
 
         var speed = 0.0, boost = 1.0
@@ -921,7 +983,10 @@ final class Engine {
     /// Buttons this app handles when they come from the Proteus.
     private func claims(_ t: Trigger) -> Bool {
         guard devices > 0, manager != nil else { return false }
-        if t == prefs.trigger || prefs.remaps.contains(where: { $0.from == t }) || live.learning != nil || live.testing { return true }
+        if live.learning != nil || live.testing { return true }
+        if aside { return false }   // the app in front gets the Proteus's own keys and clicks
+        let app = live.frontApp
+        if t == prefs.trigger || prefs.remaps.contains(where: { $0.from == t && ($0.app == nil || $0.app == app) }) { return true }
         // "Block unmapped keys": every key the Proteus sends is ours, so nothing beeps.
         // Only while the Proteus is in use, so typing on the keyboard otherwise isn't delayed.
         return prefs.blockUnmapped && t.page == 0x07 && CACurrentMediaTime() - lastActivity < 2

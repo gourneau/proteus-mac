@@ -100,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func updateIcon() {
-        let state = (action: live.action, ready: live.ready && live.connected, asleep: live.ready && live.controllerAsleep)
+        let state = (action: live.action, ready: live.ready && live.connected && live.standingAside == nil, asleep: live.ready && live.controllerAsleep)
         guard shownIcon == nil || shownIcon! != state else { return }
         shownIcon = state
         statusItem.button?.image = state.asleep ? MenuIcon.asleep() : MenuIcon.image(action: state.action, ready: state.ready)
@@ -115,6 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             : !live.connected ? "Proteus not connected"
             : live.controllerAsleep ? "Proteus asleep · press the power button"
             : live.testing ? "Testing buttons · they only show what they'd do"
+            : live.standingAside != nil ? "Off in \(Apps.name(live.standingAside!)) · Settings → Buttons"
             : "Proteus connected" + (live.modeName.map { " · \($0)" } ?? "")
         menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
         menu.addItem(.separator())

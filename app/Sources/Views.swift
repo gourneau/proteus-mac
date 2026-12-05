@@ -85,6 +85,7 @@ func statusText(_ live: Live) -> (String, Color) {
     if !live.connected { return ("Proteus not connected", .secondary) }
     if live.controllerAsleep { return ("Proteus asleep", .secondary) }
     if live.testing { return ("Testing buttons", .orange) }
+    if let app = live.standingAside { return ("Off in \(Apps.name(app))", .secondary) }
     let color: Color = live.action == .pointer ? .blue : live.action == .scroll ? .green : .purple
     return (live.layerName, color)
 }
@@ -796,6 +797,8 @@ struct ButtonsPane: View {
     @ObservedObject var prefs = Prefs.shared
     @ObservedObject var live = Live.shared
     @State private var scope: UUID? = nil   // nil = every layer
+    @State private var appScope: String? = nil   // nil = every app
+    @State private var pickedApps: [String] = []   // chosen in the app menu, maybe with no remaps yet
     @State private var tipsOpen = false
 
     private var canDetect: Bool { live.ready && (live.connected || !live.gamepads.isEmpty) }
@@ -806,7 +809,7 @@ struct ButtonsPane: View {
                 LivePress()
                 HStack(spacing: 12) {
                     Text(live.testing
-                         ? "Testing: Proteus buttons only show what they'd do. Nothing clicks, types or switches layers."
+                         ? "Testing: Proteus buttons only show what they'd do\(appScope.map { " in " + Apps.name($0) } ?? ""). Nothing clicks, types or switches layers."
                          : "Test safely: buttons show what they'd do here, without doing it.")
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -831,13 +834,12 @@ struct ButtonsPane: View {
 
             Section {
                 scopePicker
-                if !prefs.remaps.contains(where: { $0.layer == scope }) {
-                    Label(scope == nil ? "No remaps yet. Click Add Remap, then press a Proteus button."
-                                       : "No remaps just for this layer. Remaps for every layer still apply here.",
-                          systemImage: "hand.tap")
+                appPicker
+                if !prefs.remaps.contains(where: { $0.layer == scope && $0.app == appScope }) {
+                    Label(emptyText, systemImage: "hand.tap")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(prefs.remaps.filter { $0.layer == scope }.map(\.id), id: \.self) { id in
+                ForEach(prefs.remaps.filter { $0.layer == scope && $0.app == appScope }.map(\.id), id: \.self) { id in
                     if let remap = binding(for: id) {
                         RemapRow(remap: remap) { prefs.remaps.removeAll { $0.id == id } }
                     }
@@ -852,7 +854,36 @@ struct ButtonsPane: View {
                         .controlSize(.small)
                 }
             } footer: {
-                Text("Click a button's key to detect it again, and what it does to change it. A layer's own remaps win over every-layer ones. Holding a button mapped to a click drags, and two quick presses double-click.")
+                Text("Click a button's key to detect it again, and what it does to change it. The most specific remap wins: an app's own over every-app ones, then a layer's own over every-layer ones. Holding a button mapped to a click drags, and two quick presses double-click.")
+            }
+
+            Section {
+                if prefs.offApps.isEmpty {
+                    Text("None. Proteus Mac works in every app.").foregroundStyle(.secondary)
+                }
+                ForEach(prefs.offApps, id: \.self) { id in
+                    HStack {
+                        AppLabel(id: id)
+                        if live.standingAside == id {
+                            Text("In front now").font(.caption).foregroundStyle(.orange)
+                        }
+                        Spacer()
+                        Button { prefs.offApps.removeAll { $0 == id } } label: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Turn Proteus Mac back on in \(Apps.name(id))")
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("Turn off in these apps")
+                    Spacer()
+                    AppMenu(title: "Add App", exclude: prefs.offApps) { prefs.offApps.append($0) }
+                        .controlSize(.small)
+                }
+            } footer: {
+                Text("While one of these apps is in front, Proteus Mac stands aside: nothing is remapped, the stick and buttons do what the Proteus itself sends (in HID mode, its plain keys and mouse), and other gamepads go straight to the app. Handy for games. In controller (Xbox) mode macOS can't read the Proteus without Proteus Mac, so it does nothing there.")
             }
 
             Section {
@@ -875,7 +906,8 @@ struct ButtonsPane: View {
         .formStyle(.grouped)
         // Testing only lasts while you're here: leaving the page, closing Settings or
         // switching to another app turns it off, so the buttons are never left dead.
-        .onDisappear { live.testing = false }
+        .onDisappear { live.testing = false; live.testingApp = nil }
+        .onChange(of: appScope, initial: true) { live.testingApp = appScope }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             live.testing = false
         }
@@ -905,13 +937,55 @@ struct ButtonsPane: View {
     }
 
     private func scopeTitle(_ name: String, _ id: UUID?) -> String {
-        let n = prefs.remaps.filter { $0.layer == id }.count
+        let n = prefs.remaps.filter { $0.layer == id && $0.app == appScope }.count
         return n > 0 ? "\(name) · \(n)" : name
+    }
+
+    private var emptyText: String {
+        switch (scope, appScope) {
+        case (nil, nil): "No remaps yet. Click Add Remap, then press a Proteus button."
+        case (_, nil): "No remaps just for this layer. Remaps for every layer still apply here."
+        case (nil, let app?): "No remaps just for \(Apps.name(app)). Remaps for every app still apply there."
+        case (_, let app?): "No remaps just for this layer in \(Apps.name(app)). Broader remaps still apply."
+        }
+    }
+
+    /// Apps that have remaps of their own, or were just picked.
+    private var scopedApps: [String] {
+        var seen = Set<String>()
+        return (prefs.remaps.compactMap(\.app) + pickedApps + [appScope].compactMap { $0 })
+            .filter { seen.insert($0).inserted }
+            .sorted { Apps.name($0).localizedStandardCompare(Apps.name($1)) == .orderedAscending }
+    }
+
+    /// Every app, or one app's own remaps.
+    private var appPicker: some View {
+        LabeledContent("App") {
+            HStack(spacing: 8) {
+                Menu {
+                    Button("Every App") { appScope = nil }
+                    if !scopedApps.isEmpty { Divider() }
+                    ForEach(scopedApps, id: \.self) { id in
+                        let n = prefs.remaps.filter { $0.app == id }.count
+                        Button { appScope = id } label: {
+                            Label { Text(n > 0 ? "\(Apps.name(id)) · \(n)" : Apps.name(id)) } icon: { Image(nsImage: Apps.icon(id)) }
+                        }
+                    }
+                } label: {
+                    if let appScope { AppLabel(id: appScope) } else { Text("Every App") }
+                }
+                .fixedSize()
+                AppMenu(title: "Add App", exclude: scopedApps) { id in
+                    if !pickedApps.contains(id) { pickedApps.append(id) }
+                    appScope = id
+                }
+            }
+        }
     }
 
     /// A new remap, waiting for its Proteus button right away.
     private func add() {
-        let new = Remap(layer: scope)
+        let new = Remap(layer: scope, app: appScope)
         prefs.remaps.append(new)
         guard canDetect else { return }
         Engine.shared.learn(id: new.id) { trigger in
@@ -1926,5 +2000,50 @@ struct BuildTree: View {
         }
         for root in modules.filter({ $0.parent == nil || !modules.map(\.id).contains($0.parent!) }) { walk(root, depth: 0) }
         return out
+    }
+}
+
+
+/// An app's icon and name.
+struct AppLabel: View {
+    let id: String
+    var body: some View {
+        Label {
+            Text(Apps.name(id))
+        } icon: {
+            Image(nsImage: Apps.icon(id)).resizable().frame(width: 16, height: 16)
+        }
+    }
+}
+
+/// Pick an app: the one you were just in, the ones running now, or any app in Finder.
+struct AppMenu: View {
+    let title: String
+    var exclude: [String] = []
+    let picked: (String) -> Void
+    @ObservedObject var live = Live.shared
+
+    var body: some View {
+        Menu {
+            let running = Apps.running().filter { !exclude.contains($0) }
+            if let last = live.lastApp, !exclude.contains(last) {
+                Section("Last Used") { item(last) }
+            }
+            Section("Running") {
+                ForEach(running.filter { $0 != live.lastApp }, id: \.self) { item($0) }
+            }
+            Divider()
+            Button("Choose Another App…") { if let id = Apps.choose(), !exclude.contains(id) { picked(id) } }
+        } label: {
+            Label(title, systemImage: "plus.circle.fill")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+    }
+
+    private func item(_ id: String) -> some View {
+        Button { picked(id) } label: {
+            Label { Text(Apps.name(id)) } icon: { Image(nsImage: Apps.icon(id)) }
+        }
     }
 }
