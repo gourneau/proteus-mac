@@ -162,6 +162,7 @@ struct Remap: Codable, Identifiable, Equatable {
     var to = Output()
     var layer: UUID?    // nil = every layer; a layer's own remap wins over an every-layer one
     var app: String?    // bundle id; nil = every app; an app's own remap wins over all of the above
+    var controller: String?   // Prefs.proteusKey or Prefs.padKey(name); nil = every controller
 
     /// A Mac starting point for controller (Xbox) mode, where nothing is mapped by
     /// Byowave's configurator: A clicks, B right-clicks, the D-pad is the arrow keys and
@@ -177,6 +178,17 @@ struct Remap: Codable, Identifiable, Equatable {
     ]
 }
 
+/// What a two-stick controller's sticks do: nil follows the layer.
+struct StickJobs: Codable, Equatable {
+    var left: StickAction?
+    var right: StickAction?
+    var isEmpty: Bool { left == nil && right == nil }
+    /// "Left: Pointer · Right: Scroll", or nil when both follow the layer.
+    var summary: String? {
+        isEmpty ? nil : "Left: \(left?.short ?? "Layer") · Right: \(right?.short ?? "Layer")"
+    }
+}
+
 /// What the stick does in a layer.
 enum StickAction: String, Codable, CaseIterable, Identifiable {
     case pointer, scroll, volume, appSwitcher, spaces
@@ -188,6 +200,16 @@ enum StickAction: String, Codable, CaseIterable, Identifiable {
         case .volume: "Changes the volume"
         case .appSwitcher: "Switches apps and windows"
         case .spaces: "Moves between Spaces"
+        }
+    }
+    /// One word, for small places.
+    var short: String {
+        switch self {
+        case .pointer: "Pointer"
+        case .scroll: "Scroll"
+        case .volume: "Volume"
+        case .appSwitcher: "Apps"
+        case .spaces: "Spaces"
         }
     }
     var symbol: String {

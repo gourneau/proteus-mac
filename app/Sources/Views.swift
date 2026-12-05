@@ -121,16 +121,7 @@ struct OverviewPane: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .glassEffect(.regular, in: .capsule)
-                    if let mode = live.modeName {   // which way the dongle is talking: gamepad (Xbox) or HID
-                        HStack(spacing: 14) {
-                            Label(mode, systemImage: live.gipOpen ? "gamecontroller.fill" : "keyboard")
-                            if let (words, icon) = batteryText(live) { Label(words, systemImage: icon) }
-                        }
-                            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                            .help(live.gipOpen
-                                  ? "The dongle is in gamepad (Xbox) mode, the Proteus's default. Proteus Mac reads it directly: no setup in Byowave's configurator needed."
-                                  : "The dongle is in HID mode: the Proteus acts as a keyboard and mouse, using the mappings saved on it in Byowave's configurator.")
-                    }
+                    ControllerChips()   // what's connected: the Proteus (mode, battery) and other gamepads
                     // Controller (Xbox) mode has its own mode button.
                     SwitchHint(trigger: live.gipOpen && !live.hidConnected ? prefs.gipTrigger : prefs.trigger,
                                behavior: prefs.behavior)
@@ -252,25 +243,21 @@ struct ConnectionCard: View {
 
     enum State { case ok, warn, off, info }
 
-    /// Other gamepads (Xbox, PlayStation...) macOS knows about, and whether they're used.
+    /// Other gamepads macOS knows about that aren't in use, with a way to use them. (In
+    /// use, they're shown as chips at the top of the Overview.)
     struct GamepadRows: View {
         @ObservedObject var live = Live.shared
         @ObservedObject var prefs = Prefs.shared
         var body: some View {
-            ForEach(live.gamepads) { pad in
-                HStack {
-                    if prefs.gamepadUse == .on {
-                        Row(state: .ok, text: "\(pad.name) connected, in use as a mouse and scroller")
-                    } else {
+            if prefs.gamepadUse != .on {
+                ForEach(live.gamepads) { pad in
+                    HStack {
                         Row(state: .info, text: "\(pad.name) connected, not in use")
                         Button("Use It") {
                             prefs.gamepadUse = .on
                             Engine.shared.syncGamepads()
                         }
                         .buttonStyle(.glass).controlSize(.small)
-                    }
-                    if let (words, icon) = gamepadBattery(pad) {
-                        Label(words, systemImage: icon).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -812,6 +799,7 @@ struct ButtonsPane: View {
     @ObservedObject var live = Live.shared
     @State private var scope: UUID? = nil   // nil = every layer
     @State private var appScope: String? = nil   // nil = every app
+    @State private var controllerScope: String? = nil   // nil = every controller
     @State private var pickedApps: [String] = []   // chosen in the app menu, maybe with no remaps yet
     @State private var tipsOpen = false
 
@@ -848,12 +836,13 @@ struct ButtonsPane: View {
 
             Section {
                 scopePicker
+                if controllerKeys.count > 1 { controllerPicker }
                 appPicker
-                if !prefs.remaps.contains(where: { $0.layer == scope && $0.app == appScope }) {
+                if !prefs.remaps.contains(where: inScope) {
                     Label(emptyText, systemImage: "hand.tap")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(prefs.remaps.filter { $0.layer == scope && $0.app == appScope }.map(\.id), id: \.self) { id in
+                ForEach(prefs.remaps.filter(inScope).map(\.id), id: \.self) { id in
                     if let remap = binding(for: id) {
                         RemapRow(remap: remap) { prefs.remaps.removeAll { $0.id == id } }
                     }
@@ -868,7 +857,7 @@ struct ButtonsPane: View {
                         .controlSize(.small)
                 }
             } footer: {
-                Text("Click a button's key to detect it again, and what it does to change it. The most specific remap wins: an app's own over every-app ones, then a layer's own over every-layer ones. Holding a button mapped to a click drags, and two quick presses double-click.")
+                Text("Click a button's key to detect it again, and what it does to change it. The most specific remap wins: an app's own over every-app ones, then a layer's own, then a controller's own. Holding a button mapped to a click drags, and two quick presses double-click.")
             }
 
             Section {
@@ -950,18 +939,41 @@ struct ButtonsPane: View {
         }
     }
 
+    private func inScope(_ r: Remap) -> Bool { r.layer == scope && r.app == appScope && r.controller == controllerScope }
+
     private func scopeTitle(_ name: String, _ id: UUID?) -> String {
-        let n = prefs.remaps.filter { $0.layer == id && $0.app == appScope }.count
+        let n = prefs.remaps.filter { $0.layer == id && $0.app == appScope && $0.controller == controllerScope }.count
         return n > 0 ? "\(name) · \(n)" : name
     }
 
     private var emptyText: String {
-        switch (scope, appScope) {
-        case (nil, nil): "No remaps yet. Click Add Remap, then press a Proteus button."
-        case (_, nil): "No remaps just for this layer. Remaps for every layer still apply here."
-        case (nil, let app?): "No remaps just for \(Apps.name(app)). Remaps for every app still apply there."
-        case (_, let app?): "No remaps just for this layer in \(Apps.name(app)). Broader remaps still apply."
+        var parts: [String] = []
+        if let scope, let layer = prefs.layers.first(where: { $0.id == scope }) { parts.append("the \(layer.name) layer") }
+        if let controllerScope { parts.append("the " + Prefs.controllerName(controllerScope)) }
+        if let appScope { parts.append(Apps.name(appScope)) }
+        return parts.isEmpty ? "No remaps yet. Click Add Remap, then press a button on your controller."
+            : "No remaps just for \(parts.joined(separator: " with ")). Broader remaps still apply."
+    }
+
+    /// The Proteus, gamepads connected now, and any controller that has remaps of its own.
+    private var controllerKeys: [String] {
+        var seen = Set<String>()
+        return ([Prefs.proteusKey] + live.gamepads.map { Prefs.padKey($0.name) } + prefs.remaps.compactMap(\.controller))
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// Every controller, or one controller's own remaps.
+    @ViewBuilder private var controllerPicker: some View {
+        let picker = Picker("Controller", selection: $controllerScope) {
+            Text(controllerTitle("Every controller", nil)).tag(String?.none)
+            ForEach(controllerKeys, id: \.self) { Text(controllerTitle(Prefs.controllerName($0), $0)).tag(String?.some($0)) }
         }
+        if controllerKeys.count <= 3 { picker.pickerStyle(.segmented) } else { picker }
+    }
+
+    private func controllerTitle(_ name: String, _ key: String?) -> String {
+        let n = prefs.remaps.filter { $0.controller == key && $0.layer == scope && $0.app == appScope }.count
+        return n > 0 ? "\(name) · \(n)" : name
     }
 
     /// Apps that have remaps of their own, or were just picked.
@@ -999,7 +1011,7 @@ struct ButtonsPane: View {
 
     /// A new remap, waiting for its Proteus button right away.
     private func add() {
-        let new = Remap(layer: scope, app: appScope)
+        let new = Remap(layer: scope, app: appScope, controller: controllerScope)
         prefs.remaps.append(new)
         guard canDetect else { return }
         Engine.shared.learn(id: new.id) { trigger in
@@ -1021,6 +1033,10 @@ struct LivePress: View {
                     .foregroundStyle(press.mapped ? .primary : .secondary)
                     .id(press.seq)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
+                if !live.gamepads.isEmpty {   // more than one controller: say which
+                    Text("on the " + Prefs.controllerName(press.source))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
                 if !live.held.isEmpty {
                     Text("Held: " + live.held.map { $0.name }.sorted().joined(separator: ", "))
@@ -1029,7 +1045,7 @@ struct LivePress: View {
             } else {
                 Image(systemName: "hand.tap").foregroundStyle(.secondary)
                 Text(live.connected || !live.gamepads.isEmpty
-                     ? "Press a Proteus button to see what it does."
+                     ? (live.gamepads.isEmpty ? "Press a Proteus button to see what it does." : "Press a button on any controller to see what it does.")
                      : "Connect the Proteus to see its buttons here.")
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -2006,6 +2022,15 @@ func batteryText(_ live: Live) -> (String, String)? {
 struct ControllerPane: View {
     @ObservedObject var live = Live.shared
     @ObservedObject var prefs = Prefs.shared
+
+    /// The Proteus, then each gamepad connected now (one per name: settings go by name).
+    private var stickControllers: [(key: String, name: String, symbol: String)] {
+        var list = [(key: Prefs.proteusKey, name: "Proteus", symbol: "cube.transparent")]
+        for pad in live.gamepads where !list.contains(where: { $0.key == Prefs.padKey(pad.name) }) {
+            list.append((Prefs.padKey(pad.name), pad.name, "gamecontroller"))
+        }
+        return list
+    }
     @State private var light = Color(red: 22 / 255, green: 89 / 255, blue: 106 / 255)
     @State private var lightLoaded = false
 
@@ -2036,22 +2061,17 @@ struct ControllerPane: View {
                 Text("Gamepad mode is how the Proteus ships, and works with no setup. In HID mode it acts as a keyboard and mouse, using the mappings saved on it. In gamepad mode the dongle reports the battery as a rough level; with the USB cable plugged in you see the percentage.")
             }
 
-            Section {
-                StickJobPicker(title: "Left stick", job: $prefs.leftStick)
-                StickJobPicker(title: "Right stick", job: $prefs.rightStick)
-                if prefs.leftStick == nil && prefs.rightStick == nil {
-                    HStack {
-                        Text("Try: left stick moves the pointer, right stick scrolls")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Use This") { prefs.leftStick = .pointer; prefs.rightStick = .scroll }
-                            .buttonStyle(.glass)
+            // Sticks: one section per controller, each with its own setting.
+            ForEach(stickControllers, id: \.key) { c in
+                Section {
+                    StickJobsEditor(key: c.key)
+                } header: {
+                    Label("Sticks · \(c.name)", systemImage: c.symbol)
+                } footer: {
+                    if c.key == stickControllers.last?.key {
+                        Text("Each controller has its own setting. A stick that follows the layer does what the layer says (Pointer, Scroll…), and the mode button switches it; give a stick its own job and it always does that. With one stick on the pointer and the other scrolling, you can do both at once. In HID mode the Proteus has one stick, which always follows the layer.")
                     }
                 }
-            } header: {
-                Text("Sticks")
-            } footer: {
-                Text("For controllers with two sticks: the Proteus in gamepad mode, and Xbox, PlayStation or Switch Pro controllers. A stick that follows the layer does what the layer says (Pointer, Scroll…), and the mode button switches it; give a stick its own job and it always does that. With one stick on the pointer and the other scrolling, you can do both at once. In HID mode the Proteus has one stick, which always follows the layer.")
             }
 
             Section {
@@ -2242,18 +2262,89 @@ struct AppMenu: View {
 }
 
 
-/// One stick's job: follow the layer, or always do one thing.
-struct StickJobPicker: View {
-    let title: String
-    @Binding var job: StickAction?
+/// One controller's two sticks: follow the layer, or always do one thing.
+struct StickJobsEditor: View {
+    let key: String
+    @ObservedObject var prefs = Prefs.shared
+
+    private func binding(_ path: WritableKeyPath<StickJobs, StickAction?>) -> Binding<StickAction?> {
+        Binding(get: { prefs.jobs(key)[keyPath: path] },
+                set: { var j = prefs.jobs(key); j[keyPath: path] = $0; prefs.setJobs(key, j) })
+    }
 
     var body: some View {
-        Picker(title, selection: $job) {
+        picker("Left stick", binding(\.left))
+        picker("Right stick", binding(\.right))
+        if prefs.jobs(key).isEmpty {
+            HStack {
+                Text("Try: left stick moves the pointer, right stick scrolls").foregroundStyle(.secondary)
+                Spacer()
+                Button("Use This") { prefs.setJobs(key, StickJobs(left: .pointer, right: .scroll)) }
+                    .buttonStyle(.glass)
+            }
+        }
+    }
+
+    private func picker(_ title: String, _ job: Binding<StickAction?>) -> some View {
+        Picker(title, selection: job) {
             Text("Follows the layer").tag(StickAction?.none)
             Divider()
             ForEach(StickAction.allCases) { action in
                 Label(action.title, systemImage: action.symbol).tag(StickAction?.some(action))
             }
         }
+    }
+}
+
+/// The controllers connected now, as chips: the Proteus and any other gamepads, whether
+/// each is working, and what its sticks do. Click one for the Controller page.
+struct ControllerChips: View {
+    @ObservedObject var live = Live.shared
+    @ObservedObject var prefs = Prefs.shared
+
+    var body: some View {
+        let usb = live.usbProducts
+        let proteus = live.connected || usb.contains(proteusHIDProduct) || usb.contains(proteusGIPProduct) || usb.contains(proteusCableProduct)
+        HStack(spacing: 10) {
+            if proteus {
+                var detail: [String] { [live.modeName, batteryText(live)?.0].compactMap { $0 } }
+                chip(symbol: "cube.transparent", name: "Proteus",
+                     detail: (detail + [prefs.jobs(Prefs.proteusKey).summary].compactMap { $0 }).joined(separator: " · "),
+                     state: live.controllerAsleep ? .asleep : live.heardInput ? .working : .waiting)
+            }
+            ForEach(live.gamepads) { pad in
+                let inUse = prefs.gamepadUse == .on
+                chip(symbol: "gamecontroller.fill", name: pad.name,
+                     detail: ([inUse ? nil : "Not in use", gamepadBattery(pad)?.0, prefs.jobs(Prefs.padKey(pad.name)).summary]
+                        .compactMap { $0 }).joined(separator: " · "),
+                     state: inUse ? .working : .off)
+            }
+        }
+    }
+
+    enum ChipState { case working, waiting, asleep, off }
+
+    private func chip(symbol: String, name: String, detail: String, state: ChipState) -> some View {
+        Button { live.pane = Pane.controller.rawValue } label: {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Circle().fill(state == .working ? Color.green : state == .asleep ? .orange : .secondary)
+                            .frame(width: 6, height: 6)
+                        Text(name).font(.callout.weight(.semibold))
+                        if state == .asleep { Text("asleep").font(.caption).foregroundStyle(.orange) }
+                    }
+                    if !detail.isEmpty {
+                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .glassEffect(.regular, in: .capsule)
+            .opacity(state == .off ? 0.7 : 1)
+        }
+        .buttonStyle(.plain)
+        .help("\(name): open the Controller page")
     }
 }

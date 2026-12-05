@@ -195,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                            resizable: true)
             // Tall enough for the whole Overview without scrolling, but never taller than the screen.
             let visible = Screens.underPointer()?.visibleFrame.height ?? 900
-            w.setContentSize(NSSize(width: 900, height: min(820, visible - 50)))
+            w.setContentSize(NSSize(width: 900, height: min(940, visible - 40)))   // the whole Overview
             let tall = UserDefaults.standard.double(forKey: "snapshotHeight")   // -snapshotHeight: whole pages
             if tall > 0 { w.setContentSize(NSSize(width: 900, height: tall)) }
             w.contentMinSize = NSSize(width: 680, height: 480)   // as SettingsView's frame

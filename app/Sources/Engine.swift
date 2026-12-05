@@ -97,7 +97,7 @@ final class Engine {
         guard off != aside else { return }
         aside = off
         if off {   // let go of anything held, so nothing stays down in the app
-            for (trigger, _) in activeOutputs { finishHeld(trigger, now: CACurrentMediaTime()) }
+            for (held, _) in activeOutputs { finishHeld(held, now: CACurrentMediaTime()) }
             releaseCommand()
             motion.stop()
         }
@@ -108,13 +108,14 @@ final class Engine {
         updateTicker()
     }
 
-    /// The remap for a button: the most specific one wins (this app and layer, this app,
-    /// this layer, then everywhere).
-    private func remap(_ trigger: Trigger, app: String?) -> Output? {
+    /// The remap for a button: the most specific one wins. An app's own beats every-app
+    /// ones, then a layer's own, then a controller's own.
+    private func remap(_ trigger: Trigger, app: String?, source: String) -> Output? {
         let id = layer.id
         var best: (score: Int, out: Output)?
-        for r in prefs.remaps where r.from == trigger && (r.layer == nil || r.layer == id) && (r.app == nil || r.app == app) {
-            let score = (r.app != nil ? 2 : 0) + (r.layer != nil ? 1 : 0)
+        for r in prefs.remaps where r.from == trigger && (r.layer == nil || r.layer == id) && (r.app == nil || r.app == app)
+                                    && (r.controller == nil || r.controller == source) {
+            let score = (r.app != nil ? 4 : 0) + (r.layer != nil ? 2 : 0) + (r.controller != nil ? 1 : 0)
             if best == nil || score > best!.score { best = (score, r.to) }
         }
         return best?.out
@@ -161,10 +162,12 @@ final class Engine {
 
     // Buttons: when each Proteus key/button was last pressed and released, by its HID usage.
     private struct Press { var held = false, down = 0.0, up = 0.0 }
-    private var presses: [Trigger: Press] = [:]
+    /// A button on one controller (by settings key: the Proteus, or a gamepad's name).
+    private struct Held: Hashable { var source: String; var trigger: Trigger }
+    private var presses: [Held: Press] = [:]
     private var heldEvents: [CGEvent] = []     // system copies waiting for a late Proteus report
     private var heldOutputButtons: [Int64] = [] // mouse buttons a remap is holding down (for drags)
-    private var activeOutputs: [Trigger: Output] = [:] // what each held button did, so release matches press
+    private var activeOutputs: [Held: Output] = [:] // what each held button did, so release matches press
     private var lastClick = (button: Int64(-1), time: 0.0, count: Int64(0))
 
     // Detect: the next Proteus press is handed to this instead of doing anything.
@@ -233,6 +236,7 @@ final class Engine {
             live.set(\.connected, true); live.set(\.heardInput, true); live.set(\.controllerActive, true)
             live.set(\.usbProducts, [proteusHIDProduct])
             live.set(\.stick, CGPoint(x: 0.18, y: -0.72)); live.set(\.speed, 1240); live.set(\.boost, 1.6)
+            live.set(\.gamepads, [GamepadInfo(id: 1 << 62, name: "Pro Controller", battery: 2)])
             return
         }
         let inputOK = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
@@ -384,6 +388,7 @@ final class Engine {
 
     private func padsChanged(_ list: [GamepadInfo]) {
         let grew = list.count > live.gamepads.count
+        padKeys = Dictionary(list.map { ($0.id, Prefs.padKey($0.name)) }, uniquingKeysWith: { a, _ in a })
         live.set(\.gamepads, list)
         if pads.inUse, grew { prefs.addControllerDefaults() }
         updateFreeze()
@@ -400,18 +405,18 @@ final class Engine {
     /// A gamepad went away or was turned off: let go of anything only it was holding.
     private func padReleased(_ id: UInt64) {
         guard gipStates[id] != nil else { return }
-        let before = gipButtons
+        let source = key(id), before = buttons(of: source)
         gipStates[id] = nil
-        gipChanged(buttonsBefore: before, now: CACurrentMediaTime())
+        gipChanged(source: source, buttonsBefore: before, now: CACurrentMediaTime())
     }
 
     private func gipStatusChanged(_ id: UInt64, _ status: GIPStatus?) {
         gipStatus[id] = status
         if status == nil || status?.open == false, gipStates[id] != nil {
             // Let go of anything only it was holding (another dongle may hold the same button).
-            let before = gipButtons
+            let source = key(id), before = buttons(of: source)
             gipStates[id] = nil
-            gipChanged(buttonsBefore: before, now: CACurrentMediaTime())
+            gipChanged(source: source, buttonsBefore: before, now: CACurrentMediaTime())
         }
         let open = gipStatus.values.filter(\.open)
         gipDongles = open.count
@@ -423,14 +428,19 @@ final class Engine {
         if !open.isEmpty { prefs.addControllerDefaults() }
     }
 
-    /// Every dongle's buttons together: a button is down while any controller holds it.
-    private var gipButtons: UInt32 { gipStates.values.reduce(0) { $0 | $1.buttons } }
+    /// Which controller an input id is, for settings: a gamepad by name, else the Proteus.
+    private func key(_ id: UInt64) -> String { padKeys[id] ?? Prefs.proteusKey }
+    /// One controller's buttons, across every device with its key (two Proteus dongles,
+    /// or two gamepads of the same name): a button is down while any of them holds it.
+    private func buttons(of source: String) -> UInt32 {
+        gipStates.reduce(0) { key($1.key) == source ? $0 | $1.value.buttons : $0 }
+    }
 
     /// `proteus` is false for other gamepads: they drive the same pipeline, but don't
     /// count as the Proteus being on and responding.
     private func gipInput(_ id: UInt64, _ state: GIPState, proteus: Bool = true) {
         let old = gipStates[id]
-        let buttonsBefore = gipButtons
+        let source = key(id), buttonsBefore = buttons(of: source)
         gipStates[id] = state
         let now = CACurrentMediaTime()
         // The first report after power-on is just the resting state; after that, any
@@ -442,39 +452,34 @@ final class Engine {
                 if !live.heardInput { live.set(\.heardInput, true) }
             }
         }
-        gipChanged(buttonsBefore: buttonsBefore, now: now)
+        gipChanged(source: source, buttonsBefore: buttonsBefore, now: now)
     }
 
     /// After a dongle's state changed or went away: press and release what changed across
     /// all dongles together (so one controller letting go doesn't release another's
     /// held button), and recompute the stick.
-    private func gipChanged(buttonsBefore: UInt32, now: Double) {
-        let before = GIPState(buttons: buttonsBefore), after = GIPState(buttons: gipButtons)
+    private func gipChanged(source: String, buttonsBefore: UInt32, now: Double) {
+        let before = GIPState(buttons: buttonsBefore), after = GIPState(buttons: buttons(of: source))
         for b in GIPButton.allCases where before.pressed(b) != after.pressed(b) {
-            button(Trigger(gip: b), down: after.pressed(b), now: now)
+            button(Trigger(gip: b), down: after.pressed(b), now: now, source: source)
         }
-        // Each stick, furthest across controllers (-1...1, y down).
-        var sticks = [(x: 0.0, y: 0.0, tilt: 0.0), (x: 0.0, y: 0.0, tilt: 0.0)]
-        for s in gipStates.values {
-            for (i, (x, y)) in [(s.leftX, s.leftY), (s.rightX, s.rightY)].enumerated() {
-                let nx = Double(x) / 32767, ny = -Double(y) / 32767   // GIP: up is positive
-                let tilt = (nx * nx + ny * ny).squareRoot()
-                if tilt > sticks[i].tilt { sticks[i] = (nx, ny, tilt) }
-            }
-        }
-        // A stick with its own job (Controller → Sticks) does that whatever the layer;
-        // the others follow the layer, the one pushed furthest winning. A stick set to
-        // move the pointer does so alongside the other one.
+        // A stick with its own job (Controller → Sticks, per controller) does that whatever
+        // the layer; the others follow the layer, the one pushed furthest winning. A stick
+        // set to move the pointer does so alongside the other one.
         var other = (x: 0.0, y: 0.0, tilt: 0.0), pointer = (x: 0.0, y: 0.0, tilt: 0.0)
         var otherAct: StickAction?
-        for (i, role) in [prefs.leftStick, prefs.rightStick].enumerated() {
-            var v = sticks[i]
-            if v.tilt > 1 { v = (v.x / v.tilt, v.y / v.tilt, 1) }
-            if role == .pointer {
-                if v.tilt > pointer.tilt { pointer = v }
-            } else if v.tilt > other.tilt {
-                other = v
-                if v.tilt > prefs.gipDeadZone { otherAct = role }
+        for (id, s) in gipStates {
+            let jobs = prefs.jobs(padKeys[id] ?? Prefs.proteusKey)
+            for (role, (x, y)) in [(jobs.left, (s.leftX, s.leftY)), (jobs.right, (s.rightX, s.rightY))] {
+                let nx = Double(x) / 32767, ny = -Double(y) / 32767   // GIP: up is positive
+                var v = (x: nx, y: ny, tilt: (nx * nx + ny * ny).squareRoot())
+                if v.tilt > 1 { v = (v.x / v.tilt, v.y / v.tilt, 1) }
+                if role == .pointer {
+                    if v.tilt > pointer.tilt { pointer = v }
+                } else if v.tilt > other.tilt {
+                    other = v
+                    if v.tilt > prefs.gipDeadZone { otherAct = role }
+                }
             }
         }
         (gipX, gipY, gipTilt) = other
@@ -519,19 +524,21 @@ final class Engine {
 
     // MARK: Buttons
 
-    private func button(_ trigger: Trigger, down: Bool, now: Double) {
-        var p = presses[trigger] ?? Press()
+    /// A button on a controller went down or up. `source` is which controller (its
+    /// settings key); HID input is always the Proteus.
+    private func button(_ trigger: Trigger, down: Bool, now: Double, source: String = Prefs.proteusKey) {
+        let me = Held(source: source, trigger: trigger)
+        var p = presses[me] ?? Press()
         guard p.held != down else { return }
         p.held = down
         if down { p.down = now } else { p.up = now }
-        presses[trigger] = p
-        var held = live.held
-        if down { held.insert(trigger) } else { held.remove(trigger); PressBadge.shared.released(trigger) }
-        live.set(\.held, held)
+        presses[me] = p
+        live.set(\.held, Set(presses.filter(\.value.held).map(\.key.trigger)))
+        if !down { PressBadge.shared.released(trigger) }
 
         if down, let learn = learner {
             learner = nil; learnTimeout?.cancel(); live.set(\.learning, nil)
-            report(trigger, "Detected", mapped: true)
+            report(trigger, "Detected", mapped: true, source: source)
             learn(trigger)
             return
         }
@@ -539,20 +546,20 @@ final class Engine {
         // button held from before still lets go of what it was holding.
         if live.testing {
             if down {
-                let (result, mapped) = describe(trigger, app: live.testingApp ?? live.frontApp)
-                report(trigger, result, mapped: mapped)
+                let (result, mapped) = describe(trigger, app: live.testingApp ?? live.frontApp, source: source)
+                report(trigger, result, mapped: mapped, source: source)
             } else {
-                finishHeld(trigger, now: now)
+                finishHeld(me, now: now)
             }
             return
         }
         // An app in "Turn off in these apps" is in front: leave its buttons alone.
         if aside {
-            if !down { finishHeld(trigger, now: now) }
+            if !down { finishHeld(me, now: now) }
             return
         }
         if prefs.isModeButton(trigger) {
-            if down { report(trigger, describe(trigger, app: live.frontApp).0, mapped: true) }
+            if down { report(trigger, describe(trigger, app: live.frontApp, source: source).0, mapped: true, source: source) }
             if prefs.behavior == .hold {   // next layer only while held
                 if down { returnLayer = layerIndex; nextLayer() } else { setLayer(returnLayer ?? 0); returnLayer = nil }
             } else if down {
@@ -563,14 +570,14 @@ final class Engine {
         // Release does whatever the press did, even if the layer changed in between.
         let out: Output?
         if down {
-            out = remap(trigger, app: live.frontApp)
-            activeOutputs[trigger] = out
+            out = remap(trigger, app: live.frontApp, source: source)
+            activeOutputs[me] = out
         } else {
-            out = activeOutputs.removeValue(forKey: trigger)
+            out = activeOutputs.removeValue(forKey: me)
         }
         if down {
-            let (result, mapped) = describe(trigger, app: live.frontApp)
-            report(trigger, result, mapped: mapped)
+            let (result, mapped) = describe(trigger, app: live.frontApp, source: source)
+            report(trigger, result, mapped: mapped, source: source)
         }
         guard let out else { return }
         if down { Stats.shared.add(.buttonPresses) }
@@ -587,9 +594,9 @@ final class Engine {
     }
 
     /// What a press does in the current layer, in words.
-    private func describe(_ trigger: Trigger, app: String?) -> (String, Bool) {
+    private func describe(_ trigger: Trigger, app: String?, source: String) -> (String, Bool) {
         if prefs.isModeButton(trigger) { return ("Mode button: switches layers", true) }
-        if let out = remap(trigger, app: app) {
+        if let out = remap(trigger, app: app, source: source) {
             guard out.kind == .layer else { return (out.name, true) }
             let target = prefs.layers.first { $0.id == out.layer }?.name ?? "a layer"
             return (out.momentary ? "\(target) while held" : "Go to \(target)", true)
@@ -603,8 +610,8 @@ final class Engine {
     private var pressCount = 0
     /// Show a press and what it did on the Buttons page.
     /// A button let go: undo whatever its press did, even if the layer or app changed since.
-    private func finishHeld(_ trigger: Trigger, now: Double) {
-        guard let out = activeOutputs.removeValue(forKey: trigger) else { return }
+    private func finishHeld(_ held: Held, now: Double) {
+        guard let out = activeOutputs.removeValue(forKey: held) else { return }
         if out.kind == .layer {
             if out.momentary { setLayer(returnLayer ?? 0); returnLayer = nil }
         } else {
@@ -612,9 +619,9 @@ final class Engine {
         }
     }
 
-    private func report(_ trigger: Trigger, _ result: String, mapped: Bool) {
+    private func report(_ trigger: Trigger, _ result: String, mapped: Bool, source: String) {
         pressCount += 1
-        live.set(\.lastPress, LastPress(trigger: trigger, result: result, mapped: mapped, seq: pressCount))
+        live.set(\.lastPress, LastPress(trigger: trigger, source: source, result: result, mapped: mapped, seq: pressCount))
         PressBadge.shared.pressed(trigger, result: result, mapped: mapped)
     }
 
@@ -683,11 +690,13 @@ final class Engine {
 
     // MARK: Scrolling
 
-    /// A stick has a job of its own (Controller → Sticks).
-    private var sticksHaveJobs: Bool { prefs.leftStick != nil || prefs.rightStick != nil }
+    /// Some controller's stick has a job of its own (Controller → Sticks).
+    private var sticksHaveJobs: Bool { !prefs.stickJobs.isEmpty }
+    /// Other gamepads' ids, to their settings key (by name).
+    private var padKeys: [UInt64: String] = [:]
 
     private func updateTicker() {
-        if action != .scroll, !(sticksHaveJobs && [prefs.leftStick, prefs.rightStick].contains(.scroll)) { motion.stop() }
+        if action != .scroll, !prefs.stickJobs.values.contains(where: { $0.left == .scroll || $0.right == .scroll }) { motion.stop() }
         if action != .pointer || previewing || (!aside && max(gipTilt, gipPTilt) > prefs.gipDeadZone) {
             guard !clock.running else { return }
             lastTick = CACurrentMediaTime()
@@ -991,6 +1000,12 @@ final class Engine {
             } else {
                 trigger = Trigger(page: 0x09, usage: UInt32(event.getIntegerValueField(.mouseEventButtonNumber) + 1))
             }
+            // Ask the event which device sent it. The Proteus's own key: ours for sure, at
+            // any time (so an unmapped key never slips through after a pause). Another
+            // keyboard or mouse: not ours, so it goes straight through without waiting.
+            let sender = EventSender.isProteus(event)
+            if sender == true, let trigger, claims(trigger, sure: true) { return nil }
+            if sender == false, heldEvents.isEmpty { return pass }
             let claimed = trigger.map { claims($0) } ?? false
             // Keep order: while a key is held back, hold back the keys after it too.
             let mustQueue = !heldEvents.isEmpty && (type == .keyDown || type == .keyUp)
@@ -1038,19 +1053,22 @@ final class Engine {
     }
 
     /// Buttons this app handles when they come from the Proteus.
-    private func claims(_ t: Trigger) -> Bool {
+    /// `sure`: the event says it came from the Proteus, so no need to have heard from it lately.
+    private func claims(_ t: Trigger, sure: Bool = false) -> Bool {
         guard devices > 0, manager != nil else { return false }
         if live.learning != nil || live.testing { return true }
         if aside { return false }   // the app in front gets the Proteus's own keys and clicks
         let app = live.frontApp
-        if t == prefs.trigger || prefs.remaps.contains(where: { $0.from == t && ($0.app == nil || $0.app == app) }) { return true }
+        if t == prefs.trigger || prefs.remaps.contains(where: {
+            $0.from == t && ($0.app == nil || $0.app == app) && ($0.controller == nil || $0.controller == Prefs.proteusKey)
+        }) { return true }
         // "Block unmapped keys": every key the Proteus sends is ours, so nothing beeps.
         // Only while the Proteus is in use, so typing on the keyboard otherwise isn't delayed.
-        return prefs.blockUnmapped && t.page == 0x07 && CACurrentMediaTime() - lastActivity < 2
+        return prefs.blockUnmapped && t.page == 0x07 && (sure || CACurrentMediaTime() - lastActivity < 2)
     }
 
     private func isProteus(_ t: Trigger, _ type: CGEventType, _ now: Double) -> Bool {
-        guard let p = presses[t] else { return false }
+        guard let p = presses[Held(source: Prefs.proteusKey, trigger: t)] else { return false }
         let isUp = [.keyUp, .leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type)
         return p.held || now - p.down < matchWindow || (isUp && now - p.up < matchWindow)
     }
