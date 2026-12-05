@@ -311,6 +311,14 @@ final class Prefs: ObservableObject {
     private func settings(_ file: [String: Any]) -> [String: Any]? { file["settings"] as? [String: Any] }
 }
 
+/// A button press and what it did, shown live on the Buttons page.
+struct LastPress: Equatable {
+    var trigger: Trigger
+    var result: String
+    var mapped: Bool    // it did something (a remap, the mode button, Detect)
+    var seq: Int        // counts presses, so pressing the same button again still flashes
+}
+
 /// What the app is doing right now, for the menu bar icon and the windows.
 final class Live: ObservableObject {
     static let shared = Live()
@@ -334,6 +342,8 @@ final class Live: ObservableObject {
     @Published var pointerFrozen = false    // the Proteus's pointer is frozen at the source       // the controller (not just the dongle) has sent something
     @Published var karabinerRunning = false
     @Published var gamepads: [GamepadInfo] = []   // other gamepads macOS knows about, in use or not
+    @Published var held: Set<Trigger> = []        // Proteus (and gamepad) buttons down right now
+    @Published var lastPress: LastPress?          // the latest press and what it did, for the Buttons page
     @Published var tapOn = false
     @Published var pane = UserDefaults.standard.string(forKey: "startPane") ?? "overview"   // Settings page shown
     @Published var learning: UUID?       // which Detect button is waiting for a press

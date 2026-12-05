@@ -431,13 +431,18 @@ final class Engine {
         p.held = down
         if down { p.down = now } else { p.up = now }
         presses[trigger] = p
+        var held = live.held
+        if down { held.insert(trigger) } else { held.remove(trigger) }
+        live.set(\.held, held)
 
         if down, let learn = learner {
             learner = nil; learnTimeout?.cancel(); live.set(\.learning, nil)
+            report(trigger, "Detected", mapped: true)
             learn(trigger)
             return
         }
         if prefs.isModeButton(trigger) {
+            if down { report(trigger, "Mode button: switches layers", mapped: true) }
             if prefs.behavior == .hold {   // next layer only while held
                 if down { returnLayer = layerIndex; nextLayer() } else { setLayer(returnLayer ?? 0); returnLayer = nil }
             } else if down {
@@ -455,6 +460,16 @@ final class Engine {
         } else {
             out = activeOutputs.removeValue(forKey: trigger)
         }
+        if down {
+            if let out {
+                let target = prefs.layers.first { $0.id == out.layer }?.name ?? "a layer"
+                report(trigger, out.kind != .layer ? out.name : out.momentary ? "\(target) while held" : "Go to \(target)", mapped: true)
+            } else if trigger.page == 0x07 {
+                report(trigger, prefs.blockUnmapped ? "Not remapped, blocked" : "Not remapped, types \(trigger.name)", mapped: false)
+            } else {
+                report(trigger, "Not remapped", mapped: false)
+            }
+        }
         guard let out else { return }
         if down { Stats.shared.add(.buttonPresses) }
         if out.kind == .layer {
@@ -467,6 +482,13 @@ final class Engine {
         } else {
             post(out, down: down, now: now)
         }
+    }
+
+    private var pressCount = 0
+    /// Show a press and what it did on the Buttons page.
+    private func report(_ trigger: Trigger, _ result: String, mapped: Bool) {
+        pressCount += 1
+        live.set(\.lastPress, LastPress(trigger: trigger, result: result, mapped: mapped, seq: pressCount))
     }
 
     /// Hand the next Proteus button press to `done` (for Detect in Settings).

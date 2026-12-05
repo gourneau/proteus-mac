@@ -793,155 +793,415 @@ struct DetectButton: View {
 
 struct ButtonsPane: View {
     @ObservedObject var prefs = Prefs.shared
+    @ObservedObject var live = Live.shared
     @State private var scope: UUID? = nil   // nil = every layer
+    @State private var tipsOpen = false
+
+    private var canDetect: Bool { live.ready && (live.connected || !live.gamepads.isEmpty) }
 
     var body: some View {
         Form {
             Section {
-                Toggle("Block Proteus keys that aren't remapped", isOn: $prefs.blockUnmapped)
-            } footer: {
-                Text("On: the Proteus only does what you set up here and in Layers. Buttons you haven't remapped do nothing, so they can't type stray letters or make apps beep. Off: they send whatever the Proteus app maps them to.")
+                LivePress()
+            } header: {
+                Text("Try it")
             }
+
             Section {
-                Picker("Applies in", selection: $scope) {
-                    Text("Every layer").tag(UUID?.none)
-                    ForEach(prefs.layers) { Text($0.name).tag(UUID?.some($0.id)) }
-                }
-            }
-            Section {
+                scopePicker
                 if !prefs.remaps.contains(where: { $0.layer == scope }) {
-                    Text(scope == nil ? "No remaps yet." : "No remaps just for this layer yet. Remaps for every layer still apply here.")
+                    Label(scope == nil ? "No remaps yet. Click Add Remap, then press a Proteus button."
+                                       : "No remaps just for this layer. Remaps for every layer still apply here.",
+                          systemImage: "hand.tap")
                         .foregroundStyle(.secondary)
                 }
-                ForEach($prefs.remaps) { $remap in
-                    if remap.layer == scope {
-                        RemapRow(remap: $remap) { prefs.remaps.removeAll { $0.id == remap.id } }
+                ForEach(prefs.remaps.filter { $0.layer == scope }.map(\.id), id: \.self) { id in
+                    if let remap = binding(for: id) {
+                        RemapRow(remap: remap) { prefs.remaps.removeAll { $0.id == id } }
                     }
                 }
+            } header: {
                 HStack {
+                    Text("Remaps")
                     Spacer()
-                    Button {
-                        prefs.remaps.append(Remap(layer: scope))
-                    } label: {
-                        Label("Add Remap", systemImage: "plus")
-                    }
-                    .buttonStyle(.glass)
+                    Button(action: add) { Label("Add Remap", systemImage: "plus.circle.fill") }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.tint)
+                        .controlSize(.small)
                 }
-            } header: {
-                Text("Remap Proteus buttons")
             } footer: {
-                Text("Turn a Proteus button into a mouse click, a key, or a jump to a layer. A layer's own remaps win over every-layer ones. Only the Proteus's press is changed; your keyboard and mouse keep working normally. Holding a button mapped to a click drags, and two quick presses double-click.")
+                Text("Click a button's key to detect it again, and what it does to change it. A layer's own remaps win over every-layer ones. Holding a button mapped to a click drags, and two quick presses double-click.")
             }
+
             Section {
-                Text("Mouse buttons 6–32 and F13–F20 are great for shortcuts: no real mouse or Mac keyboard sends them, so apps like dictation or launchers can use them without clashing with anything. To keep your keyboard untouched, map Proteus buttons to F13–F20 in the Proteus app and remap those here.")
+                Toggle("Block Proteus keys that aren't remapped", isOn: $prefs.blockUnmapped)
+            } footer: {
+                Text("On: buttons you haven't remapped do nothing, so they can't type stray letters or make apps beep. Off: they send whatever the Proteus app maps them to.")
+            }
+
+            Section {
+                DisclosureGroup("Tips", isExpanded: $tipsOpen) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Mouse buttons 6–32 and F13–F20 are great for shortcuts: no real mouse or Mac keyboard sends them, so apps like dictation or launchers can use them without clashing with anything. To keep your keyboard untouched, map Proteus buttons to F13–F20 in the Proteus app and remap those here.")
+                        Text("In controller (Xbox) mode the buttons start out as A = left click, B = right click, D-pad = arrow keys and Menu = Return, and the stick click (L3) switches layers. Change or remove any of them here. Buttons with no remap do nothing.")
+                    }
                     .font(.callout).foregroundStyle(.secondary)
-                Text("In controller (Xbox) mode the buttons start out as A = left click, B = right click, D-pad = arrow keys and Menu = Return, and the stick click (L3) switches layers. Change or remove any of them here. Buttons with no remap do nothing.")
-                    .font(.callout).foregroundStyle(.secondary)
-            } header: {
-                Text("Tips")
+                    .padding(.top, 4)
+                }
             }
         }
         .formStyle(.grouped)
+        .onChange(of: prefs.layers) {   // the layer being shown was deleted
+            if let scope, !prefs.layers.contains(where: { $0.id == scope }) { self.scope = nil }
+        }
+    }
+
+    private func binding(for id: UUID) -> Binding<Remap>? {
+        guard prefs.remaps.contains(where: { $0.id == id }) else { return nil }
+        return Binding(
+            get: { prefs.remaps.first { $0.id == id } ?? Remap() },
+            set: { new in if let i = prefs.remaps.firstIndex(where: { $0.id == id }) { prefs.remaps[i] = new } })
+    }
+
+    /// Every layer, or one layer's own remaps, with how many each has.
+    @ViewBuilder private var scopePicker: some View {
+        let picker = Picker("Applies in", selection: $scope) {
+            Text(scopeTitle("Every layer", nil)).tag(UUID?.none)
+            ForEach(prefs.layers) { Text(scopeTitle($0.name, $0.id)).tag(UUID?.some($0.id)) }
+        }
+        if prefs.layers.count <= 4 {
+            picker.pickerStyle(.segmented)
+        } else {
+            picker
+        }
+    }
+
+    private func scopeTitle(_ name: String, _ id: UUID?) -> String {
+        let n = prefs.remaps.filter { $0.layer == id }.count
+        return n > 0 ? "\(name) · \(n)" : name
+    }
+
+    /// A new remap, waiting for its Proteus button right away.
+    private func add() {
+        let new = Remap(layer: scope)
+        prefs.remaps.append(new)
+        guard canDetect else { return }
+        Engine.shared.learn(id: new.id) { trigger in
+            if let i = prefs.remaps.firstIndex(where: { $0.id == new.id }) { prefs.remaps[i].from = trigger }
+        }
     }
 }
 
+/// The latest press and what it did, live, so you can see what each button does.
+struct LivePress: View {
+    @ObservedObject var live = Live.shared
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let press = live.lastPress {
+                ButtonCap(trigger: press.trigger, lit: live.held.contains(press.trigger))
+                Image(systemName: "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(press.result)
+                    .foregroundStyle(press.mapped ? .primary : .secondary)
+                    .id(press.seq)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
+                Spacer()
+                if !live.held.isEmpty {
+                    Text("Held: " + live.held.map { $0.name }.sorted().joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            } else {
+                Image(systemName: "hand.tap").foregroundStyle(.secondary)
+                Text(live.connected || !live.gamepads.isEmpty
+                     ? "Press a Proteus button to see what it does."
+                     : "Connect the Proteus to see its buttons here.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+        }
+        .frame(minHeight: 26)
+        .animation(.snappy(duration: 0.2), value: live.lastPress)
+        .animation(.snappy(duration: 0.12), value: live.held)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A Proteus button, drawn like the thing you press: Xbox-coloured A/B/X/Y in
+/// controller mode, a keycap for everything else. Lights up while held.
+struct ButtonCap: View {
+    let trigger: Trigger?
+    var lit = false
+    var waiting = false
+
+    var body: some View {
+        Group {
+            if waiting {
+                cap(Text("Press a button…").foregroundStyle(.orange), dashed: true)
+            } else if let t = trigger, t.isGIP, let b = GIPButton(rawValue: t.usage), let color = b.faceColor {
+                Text(b.name)
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .foregroundStyle(b == .y ? Color.black.opacity(0.85) : .white)   // white on yellow is hard to read
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(color.gradient))
+                    .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 0.75))
+                    .overlay(Circle().strokeBorder(lit ? Color.white.opacity(0.9) : .clear, lineWidth: 2))
+                    .shadow(color: lit ? color.opacity(0.8) : .clear, radius: 6)
+            } else if let t = trigger {
+                cap(HStack(spacing: 4) {
+                    if t.isMouseButton { Image(systemName: "computermouse") }
+                    Text(t.capName)
+                }
+                .foregroundStyle(lit ? Color.white : .primary), dashed: false)
+            } else {
+                cap(Text("Detect…").foregroundStyle(.secondary), dashed: true)
+            }
+        }
+        .scaleEffect(lit ? 0.92 : 1)
+        .animation(.spring(duration: 0.18), value: lit)
+    }
+
+    private func cap(_ label: some View, dashed: Bool) -> some View {
+        label
+            .font(.system(.callout, design: .rounded).weight(.semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 30, minHeight: 24)
+            .background(RoundedRectangle(cornerRadius: 6)
+                .fill(lit ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(.fill.tertiary)))
+            .overlay(RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(.separator, style: StrokeStyle(lineWidth: 1, dash: dashed ? [3, 2] : [])))
+            .shadow(color: lit ? Color.accentColor.opacity(0.6) : .black.opacity(0.12), radius: lit ? 6 : 0.5, y: lit ? 0 : 1)
+    }
+}
+
+extension GIPButton {
+    /// The colours of the Xbox face buttons.
+    var faceColor: Color? {
+        switch self {
+        case .a: Color(red: 0x10 / 255, green: 0x7C / 255, blue: 0x10 / 255)
+        case .b: Color(red: 0xD1 / 255, green: 0x34 / 255, blue: 0x38 / 255)
+        case .x: Color(red: 0x00 / 255, green: 0x78 / 255, blue: 0xD4 / 255)
+        case .y: Color(red: 0xE6 / 255, green: 0xA7 / 255, blue: 0x00 / 255)
+        default: nil
+        }
+    }
+}
+
+extension Trigger {
+    /// A short name for a keycap.
+    var capName: String {
+        if self == .stickClick { return "E · stick click" }
+        if isGIP, let b = GIPButton(rawValue: usage) {
+            switch b {
+            case .dpadUp: return "D-pad ↑"
+            case .dpadDown: return "D-pad ↓"
+            case .dpadLeft: return "D-pad ←"
+            case .dpadRight: return "D-pad →"
+            case .l3: return "L3 · stick click"
+            default: return b.name
+            }
+        }
+        if page == 0x07, let arrow = [0x4F: "→", 0x50: "←", 0x51: "↓", 0x52: "↑"][usage] { return arrow }
+        return name
+    }
+}
+
+/// One remap on one line: the Proteus button → what it does.
 struct RemapRow: View {
     @Binding var remap: Remap
     var delete: () -> Void
     @ObservedObject var prefs = Prefs.shared
+    @ObservedObject var live = Live.shared
+    @State private var recording = false
+    @State private var monitor: Any?
+    @State private var keyOptions = false
+
+    private var isModeButton: Bool { remap.from.map(prefs.isModeButton) ?? false }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Line 1: which Proteus button → what kind of thing it does.
-            HStack(spacing: 8) {
-                DetectButton(id: remap.id, current: remap.from, labelWidth: 100) { remap.from = $0 }
-                Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                Picker("", selection: $remap.to.kind) {
-                    Label("Mouse button", systemImage: "computermouse").tag(Output.Kind.mouse)
-                    Label("Key or shortcut", systemImage: "keyboard").tag(Output.Kind.key)
-                    Label("Action", systemImage: "sparkles").tag(Output.Kind.action)
-                    Label("Layer", systemImage: "square.3.layers.3d").tag(Output.Kind.layer)
-                }
-                .labelsHidden()
-                .frame(width: 170)
-                Spacer(minLength: 0)
-                Button(role: .destructive, action: delete) {
-                    Image(systemName: "minus.circle.fill")
+        let lit = remap.from.map { live.held.contains($0) } ?? false
+        HStack(spacing: 10) {
+            Button(action: detect) {
+                ButtonCap(trigger: remap.from, lit: lit, waiting: live.learning == remap.id)
+            }
+            .buttonStyle(.plain)
+            .frame(width: 112, alignment: .leading)
+            .help(live.learning == remap.id ? "Press a button on the Proteus, or click to cancel"
+                  : "Click, then press a button on the Proteus to change which one this is")
+            .accessibilityLabel("Proteus button: \(remap.from?.name ?? "not set")")
+
+            Image(systemName: "arrow.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(lit ? Color.accentColor : .secondary)
+
+            OutputMenu(output: $remap.to, recording: recording, record: startRecording)
+
+            switch remap.to.kind {
+            case .key:   // (Record Shortcut… is in the menu)
+                Button { keyOptions.toggle() } label: {
+                    Image(systemName: "slider.horizontal.3").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
-                .help("Remove this remap")
-            }
-            // Line 2: just the options for that kind.
-            detail
-                .padding(.leading, 28)
-            if let from = remap.from, prefs.isModeButton(from) {
-                Label("This is the mode button, so it switches layers instead.", systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.orange)
-                    .padding(.leading, 28)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    @ViewBuilder private var detail: some View {
-        switch remap.to.kind {
-        case .mouse:
-            Picker("", selection: $remap.to.button) {
-                ForEach(1...32, id: \.self) { Text(Output.buttonName($0)).tag($0) }
-            }
-            .labelsHidden()
-            .frame(maxWidth: 220, alignment: .leading)
-        case .key:
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text(remap.to.name)
-                        .font(.system(.body, design: .rounded).weight(.semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 3)
-                        .background(.fill.tertiary, in: .rect(cornerRadius: 7))
-                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.separator))
-                    ShortcutRecorder(output: $remap.to)
-                }
-                HStack(spacing: 10) {
-                    Toggle("⌃ Ctrl", isOn: $remap.to.control)
-                    Toggle("⌥ Opt", isOn: $remap.to.option)
-                    Toggle("⇧ Shift", isOn: $remap.to.shift)
-                    Toggle("⌘ Cmd", isOn: $remap.to.command)
-                    Picker("", selection: $remap.to.key) {
-                        ForEach(Trigger.keyChoices, id: \.self) { Text(Trigger.keyNames[$0] ?? "?").tag($0) }
-                    }
-                    .labelsHidden()
-                    .frame(width: 120)
-                }
-                .toggleStyle(.checkbox)
-                .font(.callout)
-            }
-        case .action:
-            VStack(alignment: .leading, spacing: 4) {
-                Picker("", selection: $remap.to.system) {
-                    ForEach(SystemAction.allCases) { Text($0.title).tag($0) }
-                }
-                .labelsHidden()
-                .frame(maxWidth: 260, alignment: .leading)
-                Text("Uses macOS's standard shortcut. If you've changed it in System Settings → Keyboard → Keyboard Shortcuts, use a Key remap instead.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        case .layer:
-            HStack(spacing: 10) {
-                Picker("", selection: $remap.to.layer) {
-                    Text("Choose a layer…").tag(UUID?.none)
-                    ForEach(prefs.layers) { Text($0.name).tag(UUID?.some($0.id)) }
-                }
-                .labelsHidden()
-                .frame(width: 160)
+                .help("Choose the key and modifiers by hand")
+                .popover(isPresented: $keyOptions, arrowEdge: .bottom) { keyOptionsPopover }
+            case .layer:
                 Picker("", selection: $remap.to.momentary) {
                     Text("Switch").tag(false)
                     Text("While held").tag(true)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .controlSize(.small)
                 .fixedSize()
+            case .mouse, .action:
+                EmptyView()
             }
+
+            Spacer(minLength: 8)
+
+            if isModeButton {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .help("This is the mode button, so it switches layers instead of doing this.")
+                    .accessibilityLabel("Warning: this is the mode button, so it switches layers instead")
+            }
+            Button(role: .destructive, action: delete) {
+                Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .help("Remove this remap")
+            .accessibilityLabel("Remove remap for \(remap.from?.name ?? "unset button")")
+        }
+        .padding(.vertical, 2)
+        .onDisappear(perform: stopRecording)
+    }
+
+    private func detect() {
+        if live.learning == remap.id { Engine.shared.cancelLearning(); return }
+        stopRecording()
+        Engine.shared.learn(id: remap.id) { remap.from = $0 }
+    }
+
+    private var keyOptionsPopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Shortcut").font(.headline)
+            HStack(spacing: 12) {
+                Toggle("⌃ Ctrl", isOn: $remap.to.control)
+                Toggle("⌥ Opt", isOn: $remap.to.option)
+                Toggle("⇧ Shift", isOn: $remap.to.shift)
+                Toggle("⌘ Cmd", isOn: $remap.to.command)
+            }
+            .toggleStyle(.checkbox)
+            Picker("Key", selection: $remap.to.key) {
+                ForEach(Trigger.keyChoices, id: \.self) { Text(Trigger.keyNames[$0] ?? "?").tag($0) }
+            }
+            .frame(width: 220)
+        }
+        .padding(14)
+    }
+
+    /// Record a shortcut: the next key pressed on the keyboard, modifiers and all.
+    private func startRecording() {
+        stopRecording()
+        Engine.shared.cancelLearning()
+        remap.to.kind = .key
+        recording = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let f0 = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if event.keyCode == 53, f0.isEmpty { stopRecording(); return nil }   // bare Escape cancels
+            guard let usage = Trigger.usageForKeyCode[Int64(event.keyCode)] else { return nil }
+            let f = event.modifierFlags
+            remap.to.key = usage
+            remap.to.command = f.contains(.command); remap.to.option = f.contains(.option)
+            remap.to.control = f.contains(.control); remap.to.shift = f.contains(.shift)
+            stopRecording()
+            return nil   // don't let the shortcut do anything else while recording
+        }
+    }
+
+    private func stopRecording() {
+        recording = false
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+}
+
+/// Everything a remap can do, in one menu: clicks, keys, actions and layers.
+struct OutputMenu: View {
+    @Binding var output: Output
+    var recording: Bool
+    var record: () -> Void
+    @ObservedObject var prefs = Prefs.shared
+
+    var body: some View {
+        Menu {
+            Section("Mouse") {
+                ForEach(1...5, id: \.self) { n in
+                    item(Output.buttonName(n), output.kind == .mouse && output.button == n) { $0.kind = .mouse; $0.button = n }
+                }
+                Menu("More Mouse Buttons") {
+                    ForEach(6...32, id: \.self) { n in
+                        item(Output.buttonName(n), output.kind == .mouse && output.button == n) { $0.kind = .mouse; $0.button = n }
+                    }
+                }
+            }
+            Section("Keyboard") {
+                Button("Record Shortcut…", systemImage: "record.circle", action: record)
+                Menu("Key") {
+                    ForEach(Trigger.keyChoices, id: \.self) { k in
+                        item(Trigger.keyNames[k] ?? "?", output.kind == .key && output.key == k) { $0.kind = .key; $0.key = k }
+                    }
+                }
+            }
+            Section("Action") {
+                ForEach(SystemAction.allCases) { a in
+                    item(a.title, output.kind == .action && output.system == a) { $0.kind = .action; $0.system = a }
+                }
+            }
+            if !prefs.layers.isEmpty {
+                Section("Layer") {
+                    ForEach(prefs.layers) { l in
+                        item("Go to \(l.name)", output.kind == .layer && output.layer == l.id) { $0.kind = .layer; $0.layer = l.id }
+                    }
+                }
+            }
+        } label: {
+            Label(recording ? "Press a shortcut…" : title, systemImage: icon)
+                .foregroundStyle(recording ? .orange : .primary)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .fixedSize()
+        .accessibilityLabel("Does: \(recording ? "recording a shortcut" : title)")
+        .help(output.kind == .action ? "Uses macOS's standard shortcut. If you've changed it in System Settings → Keyboard → Keyboard Shortcuts, use a key remap instead." : "")
+    }
+
+    private var title: String {
+        switch output.kind {
+        case .layer:
+            guard let name = prefs.layers.first(where: { $0.id == output.layer })?.name else { return "Choose a layer…" }
+            return "Go to \(name)"
+        default:
+            return output.name
+        }
+    }
+
+    private var icon: String {
+        switch output.kind {
+        case .mouse: "computermouse"
+        case .key: "keyboard"
+        case .action: "sparkles"
+        case .layer: "square.3.layers.3d"
+        }
+    }
+
+    private func item(_ title: String, _ selected: Bool, _ apply: @escaping (inout Output) -> Void) -> some View {
+        Button {
+            var o = output
+            apply(&o)
+            output = o
+        } label: {
+            if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
     }
 }
@@ -1192,42 +1452,6 @@ struct SoundPicker: View {
             .buttonStyle(.borderless)
             .help("Play \(selection)")
         }
-    }
-}
-
-/// Click Record, then press a shortcut on the keyboard (⌃⌘D, say) to set a key remap.
-struct ShortcutRecorder: View {
-    @Binding var output: Output
-    @State private var recording = false
-    @State private var monitor: Any?
-
-    var body: some View {
-        Button(recording ? "Press a shortcut…" : "Record") {
-            recording ? stop() : start()
-        }
-        .buttonStyle(.glass)
-        .tint(recording ? .orange : nil)
-        .help("Record a shortcut by pressing it, modifiers and all")
-        .onDisappear(perform: stop)
-    }
-
-    private func start() {
-        recording = true
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard let usage = Trigger.usageForKeyCode[Int64(event.keyCode)] else { return nil }
-            let f = event.modifierFlags
-            output.key = usage
-            output.command = f.contains(.command); output.option = f.contains(.option)
-            output.control = f.contains(.control); output.shift = f.contains(.shift)
-            stop()
-            return nil   // don't let the shortcut do anything else while recording
-        }
-    }
-
-    private func stop() {
-        recording = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
     }
 }
 
