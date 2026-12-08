@@ -55,8 +55,9 @@ final class Engine {
         if devices + gipDongles == 0 { live.set(\.heardInput, false) }
     }
 
-    /// Called on the main thread whenever the layer changes.
-    var onLayerChange: ((Layer) -> Void)?
+    /// Called on the main thread whenever the layer changes; with the controller's name
+    /// while other gamepads are in use and each controller has its own layer.
+    var onLayerChange: ((Layer, String?) -> Void)?
     /// Each controller has its own layer: switching on one leaves the others alone, unless
     /// Layers → "Switch layers together" is on. Keyed by controller (Prefs.proteusKey, or a
     /// gamepad's key), or "*" for all of them while they switch together.
@@ -163,7 +164,7 @@ final class Engine {
         releaseCommand()
         layerShown()
         restick(now: CACurrentMediaTime())
-        onLayerChange?(layer)
+        onLayerChange?(layer, padsInUse > 0 && !prefs.linkLayers ? Prefs.controllerName(source) : nil)
     }
 
     /// The layer in view changed (switched, or another controller was picked up).

@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.delegate = self
         statusItem.menu = menu
 
-        engine.onLayerChange = { layer in Feedback.layerChanged(layer) }
+        engine.onLayerChange = { layer, controller in Feedback.layerChanged(layer, controller: controller) }
         engine.layersEdited()
         live.objectWillChange
             .sink { [weak self] in DispatchQueue.main.async { self?.updateIcon() } }

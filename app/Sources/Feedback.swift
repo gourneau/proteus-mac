@@ -107,14 +107,24 @@ final class HUD {
     private var levelIcon: NSImageView?
     private var lastLevelDraw = 0.0
 
-    /// The layer's name and icon after a layer change.
-    func show(layer: Layer, place: HUDPlace) {
+    /// The layer's name and icon after a layer change, with the controller's name
+    /// underneath when several controllers each have their own layer.
+    func show(layer: Layer, controller: String? = nil, place: HUDPlace) {
         let icon = NSImageView(image: MenuIcon.image(action: layer.stick, ready: true))
         icon.contentTintColor = .labelColor
         let label = NSTextField(labelWithString: layer.name)
         label.font = .systemFont(ofSize: 14, weight: .semibold)
         levelBar = nil; levelIcon = nil
-        present(NSStackView(views: [icon, label]), place: place)
+        var text: NSView = label
+        if let controller {
+            let whose = NSTextField(labelWithString: controller)
+            whose.font = .systemFont(ofSize: 11, weight: .medium)
+            whose.textColor = .secondaryLabelColor
+            let lines = NSStackView(views: [label, whose])
+            lines.orientation = .vertical; lines.alignment = .leading; lines.spacing = 1
+            text = lines
+        }
+        present(NSStackView(views: [icon, text]), place: place)
     }
 
     /// A volume level bar while the stick changes the volume. Stays put while it
@@ -375,15 +385,19 @@ final class PointerBadge {
 }
 
 enum Feedback {
-    static func layerChanged(_ layer: Layer) {
+    /// `controller`: whose layer changed, when several controllers each have their own.
+    static func layerChanged(_ layer: Layer, controller: String? = nil) {
         let prefs = Prefs.shared
         if prefs.sound, !layer.sound.isEmpty { Sounds.play(layer.sound, volume: prefs.soundVolume) }
         switch prefs.indicator {
         case .iconOnly: break
-        case .hud: HUD.shared.show(layer: layer, place: prefs.hudPlace)
+        case .hud: HUD.shared.show(layer: layer, controller: controller, place: prefs.hudPlace)
         case .aurora, .automatic:
             let mark = layer.stick == .scroll ? "↕ " : layer.stick == .volume ? "🔊 " : ""
-            if !Aurora.say(mark + layer.name.uppercased()) { HUD.shared.show(layer: layer, place: prefs.hudPlace) }
+            let whose = controller.map { " · " + $0.uppercased() } ?? ""
+            if !Aurora.say(mark + layer.name.uppercased() + whose) {
+                HUD.shared.show(layer: layer, controller: controller, place: prefs.hudPlace)
+            }
         }
     }
 }
