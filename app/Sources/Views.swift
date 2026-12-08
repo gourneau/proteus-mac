@@ -180,7 +180,9 @@ struct OverviewPane: View {
                     .glassEffect(.regular, in: .capsule)
                     ControllerChips()   // what's connected: the Proteus (mode, battery) and other gamepads
                     // Controller (Xbox) mode has its own mode button.
-                    SwitchHint(trigger: live.gipOpen && !live.hidConnected ? prefs.gipTrigger : prefs.trigger,
+                    // The mode button of the mode the dongle is in; with no dongle we don't know which.
+                    SwitchHint(trigger: live.hidConnected || live.usbProducts.contains(proteusHIDProduct) ? prefs.trigger
+                                      : live.gipOpen || live.usbProducts.contains(proteusGIPProduct) ? prefs.gipTrigger : nil,
                                behavior: prefs.behavior)
                         .padding(.top, 4)
                 }
@@ -490,10 +492,18 @@ struct UpdatesView: View {
 
 /// "Press the stick in to switch layers", with the key it sends.
 struct SwitchHint: View {
-    let trigger: Trigger
+    let trigger: Trigger?   // nil: no dongle plugged in, so we can't tell which mode's button
     let behavior: ButtonBehavior
     var body: some View {
         let verb = behavior == .hold ? "Hold" : "Press"
+        if let trigger { known(trigger, verb) }
+        else {
+            Text("\(verb) the stick in to switch layers (by default)")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private func known(_ trigger: Trigger, _ verb: String) -> some View {
         let isDefault = trigger == .stickClick || trigger == .gipStickClick
         VStack(spacing: 2) {
             HStack(spacing: 6) {
@@ -2383,7 +2393,11 @@ struct ControllerChips: View {
         let proteus = live.connected || usb.contains(proteusHIDProduct) || usb.contains(proteusGIPProduct) || usb.contains(proteusCableProduct)
         HStack(spacing: 10) {
             if proteus {
-                var detail: [String] { [live.modeName, batteryText(live)?.0].compactMap { $0 } }
+                // The dongle says which mode it's in. In HID mode it can't say whether the
+                // controller is on: we only know once a press or a push comes through.
+                let quietHID = live.hidConnected && !live.gipOpen && !live.heardInput
+                var detail: [String] { [live.modeName.map { quietHID ? $0 + ", controller not heard yet" : $0 },
+                                        batteryText(live)?.0].compactMap { $0 } }
                 chip(symbol: "cube.transparent", name: "Proteus",
                      detail: (detail + [prefs.jobs(Prefs.proteusKey).summary].compactMap { $0 }).joined(separator: " · "),
                      state: live.controllerAsleep ? .asleep : live.heardInput ? .working : .waiting)
