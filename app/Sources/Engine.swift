@@ -397,11 +397,20 @@ final class Engine {
         live.set(\.gamepads, list)
         if pads.inUse, grew { prefs.addControllerDefaults() }
         updateFreeze()
-        // The first time one shows up, ask whether to use it (once per launch at most).
-        guard grew, prefs.gamepadUse == .ask, !askedAboutGamepads, let pad = list.last else { return }
+        if grew { askAboutGamepads() }
+    }
+
+    /// Setup is open: it has its own "Other gamepads" choice, so don't pop a question over it.
+    /// When it closes, askAboutGamepads() runs again.
+    var holdGamepadQuestion = false
+
+    /// The first time another gamepad shows up, ask whether to use it (once per launch at most).
+    func askAboutGamepads() {
+        guard !holdGamepadQuestion, prefs.gamepadUse == .ask, !askedAboutGamepads, let pad = live.gamepads.last else { return }
         askedAboutGamepads = true
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.prefs.gamepadUse == .ask, self.live.gamepads.contains(where: { $0.id == pad.id }) else { return }
+            guard let self, !self.holdGamepadQuestion, self.prefs.gamepadUse == .ask,
+                  self.live.gamepads.contains(where: { $0.id == pad.id }) else { self?.askedAboutGamepads = false; return }
             self.prefs.gamepadUse = GamepadPrompt.ask(name: pad.name) ? .on : .off
             self.syncGamepads()
         }

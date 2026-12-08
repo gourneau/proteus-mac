@@ -52,6 +52,14 @@ final class Gamepads {
     private var nextID: UInt64 = 1 << 62   // well apart from the dongles' registry entry ids
     private var observers: [NSObjectProtocol] = []
     private var skipped: Set<ObjectIdentifier> = []
+    /// When each gamepad last reported any change, and which ones we've let go of for going quiet.
+    private var heardAt: [UInt64: Double] = [:]
+    private var quiet: Set<UInt64> = []
+    /// A wireless gamepad whose battery dies just stops talking: macOS can take many seconds
+    /// to call it disconnected, and until then its last stick position stands. A thumb on a
+    /// stick always wiggles a little, so a stick held over this long with no change at all
+    /// is treated as let go. The next real movement picks it straight back up.
+    static let quietAfter = 1.5
 
     func start() {
         guard observers.isEmpty else { return }
@@ -76,6 +84,21 @@ final class Gamepads {
         for c in now where ids[ObjectIdentifier(c)] == nil { connected(c) }
         let present = Set(now.map(ObjectIdentifier.init))
         for c in controllers.values where !present.contains(ObjectIdentifier(c)) { disconnected(c) }
+        letGoOfQuietSticks()
+    }
+
+    private func letGoOfQuietSticks() {
+        let now = CACurrentMediaTime()
+        for (id, s) in states where !quiet.contains(id) && now - (heardAt[id] ?? now) > Self.quietAfter {
+            let tilted = [(s.leftX, s.leftY), (s.rightX, s.rightY)].contains { hypot(Double($0), Double($1)) / 32767 > 0.1 }
+            guard tilted else { continue }
+            var rest = s
+            rest.leftX = 0; rest.leftY = 0; rest.rightX = 0; rest.rightY = 0
+            quiet.insert(id)
+            states[id] = rest
+            log?("\(infos[id]?.name ?? "Gamepad") went quiet with a stick pushed; letting go of the stick")
+            onState?(id, rest)
+        }
     }
 
     /// Let go of every gamepad (on quit), releasing anything they held.
@@ -101,6 +124,8 @@ final class Gamepads {
         log?("\(name) connected (\(c.productCategory))")
         pad.valueChangedHandler = { [weak self, weak c] pad, _ in
             guard let self, let c else { return }
+            self.heardAt[id] = CACurrentMediaTime()
+            self.quiet.remove(id)
             self.input(id, c, pad)
         }
         input(id, c, pad)   // shows it, and its resting state if in use
@@ -111,6 +136,8 @@ final class Gamepads {
         c.extendedGamepad?.valueChangedHandler = nil
         controllers[id] = nil
         infos[id] = nil
+        heardAt[id] = nil
+        quiet.remove(id)
         log?("\(c.vendorName ?? "Gamepad") disconnected")
         if states.removeValue(forKey: id) != nil { onRelease?(id) }
         sendList()

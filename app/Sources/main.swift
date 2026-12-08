@@ -218,6 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.contentMinSize = NSSize(width: 600, height: 480)
             setupWindow = w
         }
+        engine.holdGamepadQuestion = true
         present(setupWindow!)
     }
 
@@ -251,6 +252,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func windowWillClose(_ note: Notification) {
         let closing = note.object as? NSWindow
         if closing === settingsWindow { engine.previewing = false }
+        if closing === setupWindow {
+            // Setup's own gamepad choice wasn't answered: ask now that it's out of the way.
+            engine.holdGamepadQuestion = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.engine.askAboutGamepads() }
+        }
         // Last window closed: back to living only in the menu bar.
         let stillOpen = [settingsWindow, setupWindow].contains { $0 != nil && $0 !== closing && $0!.isVisible }
         if !stillOpen { DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) } }
