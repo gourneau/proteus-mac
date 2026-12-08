@@ -70,6 +70,7 @@ final class Prefs: ObservableObject {
         "indicator": Indicator.iconOnly.rawValue,
         "hudPlace": HUDPlace.pointer.rawValue,
         "volumeRate": 40.0,      // percent of the range per second at full tilt
+        "linkLayers": false,     // each controller has its own layer; true: switching one switches all
         "blockUnmapped": true,   // swallow Proteus keys that aren't remapped (no stray typing or beeps)
         "lockPointer": true,     // keep the pointer still in scroll and volume layers
         "pointerBadge": true,    // a small scroll badge next to the locked pointer
@@ -169,6 +170,7 @@ final class Prefs: ObservableObject {
     @Published var statsUnits: StatsUnits { didSet { guard !loading else { return }; d.set(statsUnits.rawValue, forKey: "statsUnits") } }
     @Published var keepStats: Bool { didSet { guard !loading else { return }; d.set(keepStats, forKey: "keepStats") } }
     @Published var checkUpdates: Bool { didSet { guard !loading else { return }; d.set(checkUpdates, forKey: "checkUpdates") } }
+    @Published var linkLayers: Bool { didSet { guard !loading else { return }; d.set(linkLayers, forKey: "linkLayers") } }
     @Published var blockUnmapped: Bool { didSet { guard !loading else { return }; d.set(blockUnmapped, forKey: "blockUnmapped") } }
     @Published var lockPointer: Bool {
         didSet { guard !loading else { return }; d.set(lockPointer, forKey: "lockPointer"); Engine.shared.updateFreeze() }
@@ -215,7 +217,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; gipTrigger = .gipStickClick; gipPointerSpeed = 0; gipDeadZone = 0; gamepadUse = .ask; remaps = []; offApps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeSpeed = true; showPresses = true; pressColors = true; training = false; trainingUntil = 0; stickJobs = [:]; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeSpeed = true; showPresses = true; pressColors = true; training = false; trainingUntil = 0; stickJobs = [:]; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; linkLayers = false; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
         load()
     }
 
@@ -268,6 +270,7 @@ final class Prefs: ObservableObject {
         volumeRate = d.double(forKey: "volumeRate")
         lockPointer = d.bool(forKey: "lockPointer")
         blockUnmapped = d.bool(forKey: "blockUnmapped")
+        linkLayers = d.bool(forKey: "linkLayers")
         checkUpdates = d.bool(forKey: "checkUpdates")
         keepStats = d.bool(forKey: "keepStats")
         statsUnits = StatsUnits(rawValue: d.string(forKey: "statsUnits") ?? "") ?? .automatic
@@ -388,6 +391,7 @@ struct LastPress: Equatable {
 /// What the app is doing right now, for the menu bar icon and the windows.
 final class Live: ObservableObject {
     static let shared = Live()
+    @Published var layerSource = Prefs.proteusKey   // the controller whose layer is shown (used last)
     @Published var layerIndex = 0
     @Published var action = StickAction.pointer   // what the stick does in the current layer
     @Published var layerName = "Pointer"

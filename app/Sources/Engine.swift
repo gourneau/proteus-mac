@@ -57,15 +57,45 @@ final class Engine {
 
     /// Called on the main thread whenever the layer changes.
     var onLayerChange: ((Layer) -> Void)?
-    private(set) var layerIndex = 0
-    private var returnLayer: Int?   // where a held (momentary) layer goes back to
+    /// Each controller has its own layer: switching on one leaves the others alone, unless
+    /// Layers → "Switch layers together" is on. Keyed by controller (Prefs.proteusKey, or a
+    /// gamepad's key), or "*" for all of them while they switch together.
+    private var layerIndexes: [String: Int] = [:]
+    private var returnLayers: [String: Int] = [:]   // where a held (momentary) layer goes back to
+    /// The controller used last. The windows, menu bar icon, badge and HUD show its layer,
+    /// and the Overview's "Switch to" button and the menu switch it.
+    private(set) var focus = Prefs.proteusKey
+    private func slot(_ source: String) -> String { prefs.linkLayers ? "*" : source }
+    func layerIndex(of source: String) -> Int { layerIndexes[slot(source)] ?? 0 }
+    var layerIndex: Int { layerIndex(of: focus) }
 
-    var layer: Layer {
+    func layer(of source: String) -> Layer {
         let layers = prefs.layers
-        return layers.isEmpty ? Layer(name: "Pointer", stick: .pointer) : layers[min(layerIndex, layers.count - 1)]
+        return layers.isEmpty ? Layer(name: "Pointer", stick: .pointer) : layers[min(layerIndex(of: source), layers.count - 1)]
     }
+    var layer: Layer { layer(of: focus) }
     /// What the stick does right now: the layer's, or nothing special while standing aside.
     var action: StickAction { aside ? .pointer : layer.stick }
+    /// What a controller's stick does when it follows the layer.
+    private func action(of source: String) -> StickAction { aside ? .pointer : layer(of: source).stick }
+
+    /// A controller was used: the windows, badge and pointer handling follow its layer.
+    private func focus(on source: String) {
+        guard source != focus else { return }
+        let before = layer.id
+        focus = source
+        live.set(\.layerSource, source)
+        guard layer.id != before else { return }
+        layerShown()
+    }
+
+    /// "Switch layers together" turned on or off: start from the layer in use now.
+    func layersLinkChanged() {
+        let i = layerIndexes[prefs.linkLayers ? focus : "*"] ?? 0
+        if prefs.linkLayers { layerIndexes["*"] = i }
+        else { for k in [Prefs.proteusKey] + padKeys.values { layerIndexes[k] = i } }
+        restick(now: CACurrentMediaTime())
+    }
 
     // MARK: Apps
 
@@ -111,7 +141,7 @@ final class Engine {
     /// The remap for a button: the most specific one wins. An app's own beats every-app
     /// ones, then a layer's own, then a controller's own.
     private func remap(_ trigger: Trigger, app: String?, source: String) -> Output? {
-        let id = layer.id
+        let id = layer(of: source).id
         var best: (score: Int, out: Output)?
         for r in prefs.remaps where r.from == trigger && (r.layer == nil || r.layer == id) && (r.app == nil || r.app == app)
                                     && (r.controller == nil || r.controller == source) {
@@ -121,40 +151,51 @@ final class Engine {
         return best?.out
     }
 
-    func setLayer(_ index: Int) {
+    /// Switch a controller's layer (the one used last, if not said).
+    func setLayer(_ index: Int, source: String? = nil) {
+        let source = source ?? focus
         let count = max(1, prefs.layers.count)
         let i = ((index % count) + count) % count
-        guard i != layerIndex else { return }
-        layerIndex = i
+        focus(on: source)
+        guard i != layerIndex(of: source) else { return }
+        layerIndexes[slot(source)] = i
         Stats.shared.add(.layerSwitches)
         releaseCommand()
+        layerShown()
+        restick(now: CACurrentMediaTime())
+        onLayerChange?(layer)
+    }
+
+    /// The layer in view changed (switched, or another controller was picked up).
+    private func layerShown() {
         holdTime = 0; remX = 0; remY = 0; remV = 0
-        live.set(\.layerIndex, i); live.set(\.action, layer.stick); live.set(\.layerName, layer.name)
+        live.set(\.layerIndex, layerIndex); live.set(\.action, layer.stick); live.set(\.layerName, layer.name)
         if action != .pointer {
             anchor = CGEvent(source: nil)?.location ?? .zero; anchorGuessed = false
         }
         updateFreeze()
         updateBadge()
         updateTicker()
-        onLayerChange?(layer)
     }
     /// The next layer the mode button steps to: the next one in the cycle, skipping
     /// layers that have their own button. From outside the cycle, back into it.
-    var nextLayerIndex: Int {
-        let layers = prefs.layers
+    var nextLayerIndex: Int { nextLayerIndex(of: focus) }
+    func nextLayerIndex(of source: String) -> Int {
+        let layers = prefs.layers, current = layerIndex(of: source)
         guard !layers.isEmpty else { return 0 }
         for offset in 1...layers.count {
-            let i = (layerIndex + offset) % layers.count
+            let i = (current + offset) % layers.count
             if layers[i].inCycle { return i }
         }
-        return layerIndex
+        return current
     }
-    func nextLayer() { setLayer(nextLayerIndex) }
+    func nextLayer(source: String? = nil) { let s = source ?? focus; setLayer(nextLayerIndex(of: s), source: s) }
 
     /// Keep the live state right after layers are edited in Settings.
     func layersEdited() {
-        if layerIndex >= prefs.layers.count { setLayer(0) }
-        live.set(\.action, layer.stick); live.set(\.layerName, layer.name)
+        for (k, i) in layerIndexes where i >= prefs.layers.count { layerIndexes[k] = 0 }
+        live.set(\.layerIndex, layerIndex); live.set(\.action, layer.stick); live.set(\.layerName, layer.name)
+        restick(now: CACurrentMediaTime())
         updateTicker()
     }
     /// True while the settings window is open, so the live preview moves in pointer mode too.
@@ -339,6 +380,7 @@ final class Engine {
         let now = CACurrentMediaTime()
         if v != 0 {
             lastActivity = now
+            focus(on: Prefs.proteusKey)
             if badgeWaitsForProteus { badgeWaitsForProteus = false; pointerMovedAt = 0 }   // back on the Proteus
             if !live.heardInput { live.set(\.heardInput, true) }   // the controller is on
         }
@@ -470,6 +512,7 @@ final class Engine {
             || [(state.leftX, state.leftY), (state.rightX, state.rightY)].contains { x, y in
                 hypot(Double(x), Double(y)) / 32767 > prefs.gipDeadZone }
         if let old, old != state, used {
+            focus(on: source)
             if badgeWaitsForProteus { badgeWaitsForProteus = false; pointerMovedAt = 0 }
             if proteus {
                 lastActivity = now
@@ -487,14 +530,19 @@ final class Engine {
         for b in GIPButton.allCases where before.pressed(b) != after.pressed(b) {
             button(Trigger(gip: b), down: after.pressed(b), now: now, source: source)
         }
-        // A stick with its own job (Controller → Sticks, per controller) does that whatever
-        // the layer; the others follow the layer, the one pushed furthest winning. A stick
-        // set to move the pointer does so alongside the other one.
+        restick(now: now)
+    }
+
+    /// Route the sticks: one with its own job (Controller → Sticks, per controller) does
+    /// that whatever the layer; the others follow their own controller's layer. Sticks
+    /// moving the pointer all do so together; of the rest, the one pushed furthest wins.
+    private func restick(now: Double) {
         var other = (x: 0.0, y: 0.0, tilt: 0.0), pointer = (x: 0.0, y: 0.0, tilt: 0.0)
         var otherAct: StickAction?
         for (id, s) in gipStates {
-            let jobs = prefs.jobs(padKeys[id] ?? Prefs.proteusKey)
-            for (role, (x, y)) in [(jobs.left, (s.leftX, s.leftY)), (jobs.right, (s.rightX, s.rightY))] {
+            let source = key(id), jobs = prefs.jobs(source), follows = action(of: source)
+            for (job, (x, y)) in [(jobs.left, (s.leftX, s.leftY)), (jobs.right, (s.rightX, s.rightY))] {
+                let role = aside ? .pointer : job ?? follows
                 let nx = Double(x) / 32767, ny = -Double(y) / 32767   // GIP: up is positive
                 var v = (x: nx, y: ny, tilt: (nx * nx + ny * ny).squareRoot())
                 if v.tilt > 1 { v = (v.x / v.tilt, v.y / v.tilt, 1) }
@@ -557,6 +605,7 @@ final class Engine {
         p.held = down
         if down { p.down = now } else { p.up = now }
         presses[me] = p
+        if down { focus(on: source) }   // this controller's layer is the one in play now
         live.set(\.held, Set(presses.filter(\.value.held).map(\.key.trigger)))
         if !down { PressBadge.shared.released(trigger) }
 
@@ -585,9 +634,10 @@ final class Engine {
         if prefs.isModeButton(trigger) {
             if down { report(trigger, describe(trigger, app: live.frontApp, source: source).0, mapped: true, source: source) }
             if prefs.behavior == .hold {   // next layer only while held
-                if down { returnLayer = layerIndex; nextLayer() } else { setLayer(returnLayer ?? 0); returnLayer = nil }
+                if down { returnLayers[slot(source)] = layerIndex(of: source); nextLayer(source: source) }
+                else { setLayer(returnLayers.removeValue(forKey: slot(source)) ?? 0, source: source) }
             } else if down {
-                nextLayer()
+                nextLayer(source: source)
             }
             return
         }
@@ -608,9 +658,10 @@ final class Engine {
         if out.kind == .layer {
             guard let target = prefs.layers.firstIndex(where: { $0.id == out.layer }) else { return }
             if out.momentary {
-                if down { returnLayer = layerIndex; setLayer(target) } else { setLayer(returnLayer ?? 0); returnLayer = nil }
+                if down { returnLayers[slot(source)] = layerIndex(of: source); setLayer(target, source: source) }
+                else { setLayer(returnLayers.removeValue(forKey: slot(source)) ?? 0, source: source) }
             } else if down {
-                setLayer(target)
+                setLayer(target, source: source)
             }
         } else {
             post(out, down: down, now: now)
@@ -637,7 +688,7 @@ final class Engine {
     private func finishHeld(_ held: Held, now: Double) {
         guard let out = activeOutputs.removeValue(forKey: held) else { return }
         if out.kind == .layer {
-            if out.momentary { setLayer(returnLayer ?? 0); returnLayer = nil }
+            if out.momentary { setLayer(returnLayers.removeValue(forKey: slot(held.source)) ?? 0, source: held.source) }
         } else {
             post(out, down: false, now: now)
         }
@@ -715,12 +766,12 @@ final class Engine {
     // MARK: Scrolling
 
     /// Some controller's stick has a job of its own (Controller → Sticks).
-    private var sticksHaveJobs: Bool { !prefs.stickJobs.isEmpty }
+    private var stepAction = StickAction.appSwitcher   // which kind of stepping the stick is doing
     /// Other gamepads' ids, to their settings key (by name).
     private var padKeys: [UInt64: String] = [:]
 
     private func updateTicker() {
-        if action != .scroll, !prefs.stickJobs.values.contains(where: { $0.left == .scroll || $0.right == .scroll }) { motion.stop() }
+        if action != .scroll, gipAct != .scroll { motion.stop() }
         if action != .pointer || previewing || (!aside && max(gipTilt, gipPTilt) > prefs.gipDeadZone) {
             guard !clock.running else { return }
             lastTick = CACurrentMediaTime()
@@ -761,7 +812,7 @@ final class Engine {
         var act = action   // what this stick does: the layer's, or its own job
         if useGIP {
             nx = gipX; ny = gipY
-            if !aside, sticksHaveJobs, let job = gipAct { act = job }
+            if !aside, let job = gipAct { act = job }   // its job, or its own controller's layer
         }
         // A stick held still sends nothing new, but it's still pushed.
         if useGIP, max(gipTilt, gipPTilt) > prefs.gipDeadZone { gipPushed = now }
@@ -806,6 +857,7 @@ final class Engine {
             speed = level * prefs.topSpeed * boost
 
             if act == .appSwitcher || act == .spaces {
+                stepAction = act
                 step(nx: nx, ny: ny, tilt: t, boost: boost, now: now)
                 publishPreview(now, nx, ny, 0, boost)
                 return
@@ -888,7 +940,7 @@ final class Engine {
                 let sid = k + (left ? "|L" : "|R")
                 if let b = best[sid], hypot(b.point.x, b.point.y) >= hypot(p.x, p.y) { continue }
                 best[sid] = LiveStick(id: sid, controller: Prefs.controllerName(k), left: left, point: p,
-                                      job: left ? jobs.left : jobs.right)
+                                      job: (left ? jobs.left : jobs.right) ?? action(of: k))
             }
         }
         let rank = { (s: LiveStick) in (s.controller == "Proteus" ? 0 : 1, s.controller, s.left ? 0 : 1) }
@@ -914,16 +966,16 @@ final class Engine {
             return
         }
         // Held past the edge: keep stepping, faster the further you push.
-        let repeats = action == .appSwitcher || horizontal   // Mission Control / Exposé fire once
+        let repeats = stepAction == .appSwitcher || horizontal   // Mission Control / Exposé fire once
         guard repeats, now >= nextRepeat else { return }
         fireStep(horizontal: horizontal, dir: dir)
-        let rate = action == .spaces ? 2.5 : (3 + 9 * tilt * tilt) * boost
+        let rate = stepAction == .spaces ? 2.5 : (3 + 9 * tilt * tilt) * boost
         nextRepeat = now + 1 / rate
     }
 
     private func fireStep(horizontal: Bool, dir: Int) {
-        Stats.shared.add(action == .spaces ? .spaceSteps : .appSteps)
-        switch (action, horizontal) {
+        Stats.shared.add(stepAction == .spaces ? .spaceSteps : .appSteps)
+        switch (stepAction, horizontal) {
         case (.appSwitcher, true):
             if !commandHeld { Keys.modifiers(.maskCommand, down: true); commandHeld = true }
             Keys.post(Keys.tab, down: true, flags: dir > 0 ? .maskCommand : [.maskCommand, .maskShift])

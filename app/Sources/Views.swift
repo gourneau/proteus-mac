@@ -662,6 +662,21 @@ struct LayersPane: View {
             } footer: {
                 Text("Each layer decides what the stick does, and can have its own button remaps (Settings → Buttons). The mode button steps through the layers in its cycle, in this order. Give any layer its own button to jump straight to it: While held uses the layer only while you hold the button; Switch changes to it and stays.")
             }
+            if !live.gamepads.isEmpty || prefs.linkLayers {
+                Section {
+                    Toggle("Switch layers together", isOn: Binding(
+                        get: { prefs.linkLayers },
+                        set: { prefs.linkLayers = $0; Engine.shared.layersLinkChanged() }))
+                    LabeledContent("Layer in use") {
+                        Text(prefs.linkLayers ? live.layerName
+                             : "\(live.layerName) · \(Prefs.controllerName(live.layerSource))")
+                    }
+                } header: {
+                    Text("Several Controllers")
+                } footer: {
+                    Text("Each controller has its own layer: switching on one leaves the others where they were, and the highlighted layer above is the one on the controller you used last. Turn on Switch layers together to have every controller change layer at once.")
+                }
+            }
             Section {
                 // A controller-mode press sets the controller-mode button, any other the HID one.
                 LabeledContent(showGIP ? "Button (HID mode)" : "Button") {
