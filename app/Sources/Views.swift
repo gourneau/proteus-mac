@@ -116,6 +116,54 @@ struct OverviewPane: View {
     @ObservedObject var prefs = Prefs.shared
     var openSetup: () -> Void
 
+    /// The stick (HID mode), or every stick of the controllers in use (controller mode),
+    /// each labelled with its side, what it does, and, with several controllers, whose it is.
+    @ViewBuilder private var stickPreviews: some View {
+        if live.sticks.isEmpty {
+            StickPreview(point: live.stick, deadZone: prefs.deadZone,
+                         threshold: prefs.boost ? prefs.boostThreshold : nil,
+                         active: live.action != .pointer, size: 150)
+        } else {
+            let several = Set(live.sticks.map(\.controller)).count > 1
+            let size: CGFloat = live.sticks.count == 1 ? 150 : live.sticks.count == 2 ? 120 : 96
+            HStack(alignment: .top, spacing: 20) {
+                ForEach(live.sticks) { s in
+                    let job = s.job ?? live.action
+                    let pair = live.sticks.contains { $0.controller == s.controller && $0.left != s.left }
+                    VStack(spacing: 6) {
+                        StickPreview(point: s.point, deadZone: prefs.gipDeadZone,
+                                     threshold: job != .pointer && prefs.boost ? prefs.boostThreshold : nil,
+                                     active: job != .pointer, size: size)
+                        Text(several ? s.controller : (pair ? (s.left ? "Left Stick" : "Right Stick") : "Stick"))
+                            .font(.caption.weight(.medium)).lineLimit(1)
+                        Text((several && pair ? (s.left ? "Left · " : "Right · ") : "") + job.short)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .frame(width: max(size, 96))
+                }
+            }
+        }
+    }
+
+    private var stickMetrics: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if live.action == .appSwitcher || live.action == .spaces {
+                Metric(title: "Stick", value: "Flick", unit: "to step")
+            } else if live.action == .volume {
+                Metric(title: "Volume speed", value: String(format: "%.0f", live.speed), unit: "%/s")
+            } else {
+                Metric(title: "Scroll speed", value: "\(Int(live.speed))", unit: "px/s")
+            }
+            Metric(title: "Hold boost", value: String(format: "%.1f", live.boost), unit: "×")
+            Text(live.connected || !live.sticks.isEmpty
+                 ? "Push a stick to see how it responds. In a scroll layer the page moves too."
+                 : "Plug in the wireless dongle to see the stick here.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(minWidth: 0, maxWidth: 260, alignment: .leading)
+    }
+
     var body: some View {
         let (status, color) = statusText(live)
         ScrollView(.vertical) {
@@ -139,26 +187,12 @@ struct OverviewPane: View {
 
                 ConnectionCard(openSetup: openSetup)
 
-                HStack(spacing: 32) {
-                    StickPreview(point: live.stick, deadZone: prefs.deadZone,
-                                 threshold: prefs.boost ? prefs.boostThreshold : nil,
-                                 active: live.action != .pointer, size: 150)
-                    VStack(alignment: .leading, spacing: 16) {
-                        if live.action == .appSwitcher || live.action == .spaces {
-                            Metric(title: "Stick", value: "Flick", unit: "to step")
-                        } else if live.action == .volume {
-                            Metric(title: "Volume speed", value: String(format: "%.0f", live.speed), unit: "%/s")
-                        } else {
-                            Metric(title: "Scroll speed", value: "\(Int(live.speed))", unit: "px/s")
-                        }
-                        Metric(title: "Hold boost", value: String(format: "%.1f", live.boost), unit: "×")
-                        Text(live.connected ? "Push the stick to see how it responds. In a scroll layer the page moves too."
-                                            : "Plug in the wireless dongle to see the stick here.")
-                            .font(.callout).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(minWidth: 0, maxWidth: 260, alignment: .leading)
+                // One stick, or a row of them when controllers are in use (each labelled).
+                let sticks = ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 32) { stickPreviews; stickMetrics }
+                    VStack(spacing: 24) { stickPreviews; stickMetrics }
                 }
+                sticks
                 .padding(24)
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .background(.fill.quinary, in: .rect(cornerRadius: 24))

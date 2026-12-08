@@ -242,6 +242,12 @@ final class Engine {
             live.set(\.usbProducts, [proteusHIDProduct])
             live.set(\.stick, CGPoint(x: 0.18, y: -0.72)); live.set(\.speed, 1240); live.set(\.boost, 1.6)
             live.set(\.gamepads, [GamepadInfo(id: 1 << 62, name: "Pro Controller", battery: 2)])
+            if UserDefaults.standard.bool(forKey: "demoSticks") {
+                live.set(\.sticks, [
+                    LiveStick(id: "proteus|L", controller: "Proteus", left: true, point: CGPoint(x: 0.1, y: -0.8), job: nil),
+                    LiveStick(id: "pad:Pro Controller|L", controller: "Pro Controller", left: true, point: CGPoint(x: 0.5, y: 0.3), job: .pointer),
+                    LiveStick(id: "pad:Pro Controller|R", controller: "Pro Controller", left: false, point: CGPoint(x: 0, y: 0.6), job: .scroll)])
+            }
             return
         }
         let inputOK = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
@@ -722,6 +728,7 @@ final class Engine {
         } else {
             clock.stop()
             live.set(\.stick, .zero); live.set(\.speed, 0); live.set(\.boost, 1)
+            if !demo { live.set(\.sticks, []) }
         }
     }
 
@@ -859,7 +866,35 @@ final class Engine {
         guard previewing, !demo, now - lastPublish > 1.0 / 30 else { return }
         lastPublish = now
         live.set(\.stick, CGPoint(x: nx, y: ny)); live.set(\.speed, speed); live.set(\.boost, boost)
+        live.set(\.sticks, liveSticks())
     }
+
+    /// Controller mode: each stick in use, raw, for the Overview. Two dongles (or two
+    /// gamepads of one name) share a controller's settings, so they show as one: the
+    /// further push wins. Gamepads always have two sticks. The Proteus reports two, but
+    /// most builds have one thumbstick, so its right one shows once it has been pushed.
+    private func liveSticks() -> [LiveStick] {
+        var best: [String: LiveStick] = [:]
+        for (id, s) in gipStates {
+            let k = key(id), jobs = prefs.jobs(k)
+            for (left, x, y) in [(true, s.leftX, s.leftY), (false, s.rightX, s.rightY)] {
+                var p = CGPoint(x: Double(x) / 32767, y: -Double(y) / 32767)   // GIP: up is positive
+                let tilt = hypot(p.x, p.y)
+                if tilt > 1 { p = CGPoint(x: p.x / tilt, y: p.y / tilt) }
+                if !left, padKeys[id] == nil {
+                    if tilt > max(prefs.gipDeadZone, 0.3) { proteusRightSeen = true }
+                    if !proteusRightSeen { continue }
+                }
+                let sid = k + (left ? "|L" : "|R")
+                if let b = best[sid], hypot(b.point.x, b.point.y) >= hypot(p.x, p.y) { continue }
+                best[sid] = LiveStick(id: sid, controller: Prefs.controllerName(k), left: left, point: p,
+                                      job: left ? jobs.left : jobs.right)
+            }
+        }
+        let rank = { (s: LiveStick) in (s.controller == "Proteus" ? 0 : 1, s.controller, s.left ? 0 : 1) }
+        return best.values.sorted { rank($0) < rank($1) }
+    }
+    private var proteusRightSeen = false
 
     // MARK: App switcher and Spaces
 

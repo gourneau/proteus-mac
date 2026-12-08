@@ -367,6 +367,15 @@ final class Prefs: ObservableObject {
     private func settings(_ file: [String: Any]) -> [String: Any]? { file["settings"] as? [String: Any] }
 }
 
+/// One stick of a controller in use, as the Overview shows it.
+struct LiveStick: Equatable, Identifiable {
+    var id: String          // controller key + side
+    var controller: String  // "Proteus", or the gamepad's name
+    var left: Bool
+    var point: CGPoint      // -1...1 on each axis, y down
+    var job: StickAction?   // its own job (Controller → Sticks), or nil: it follows the layer
+}
+
 /// A button press and what it did, shown live on the Buttons page.
 struct LastPress: Equatable {
     var trigger: Trigger
@@ -411,6 +420,7 @@ final class Live: ObservableObject {
     @Published var pane = UserDefaults.standard.string(forKey: "startPane") ?? "overview"   // Settings page shown
     @Published var learning: UUID?       // which Detect button is waiting for a press
     @Published var stick = CGPoint.zero   // -1...1 on each axis, y down
+    @Published var sticks: [LiveStick] = []   // controller mode: every stick in use, raw, for the Overview
     @Published var speed = 0.0           // pixels per second
     @Published var boost = 1.0
 
